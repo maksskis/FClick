@@ -15,7 +15,7 @@
       R.centerOnHall();
       G.UI.hideTip();
     });
-    G.on('reveal', ({ rid, silent, auto }) => {
+    G.on('reveal', ({ rid, silent, auto, finds }) => {
       R.buildFog();
       if (silent) return;
       R.revealFx(rid);
@@ -23,7 +23,9 @@
       const reg = G.Game.w.regions[rid];
       const nodes = G.Game.w.regionNodes[rid].map((k) => G.Game.w.nodes[k].type);
       const found = [...new Set(nodes)].map((t) => G.NODES[t].name.toLowerCase());
-      G.UI.toast(`Открыта область «${reg.name}»${found.length ? ': ' + found.join(', ') : ''}${auto ? ' (дозорные)' : ''}`);
+      const ic = (n) => `<img class="ic" src="${G.ICON_URL[n]}">`;
+      const bonus = finds ? ` · находки: ${ic('ic_wood')}+${finds} ${ic('ic_stone')}+${finds} ${ic('ic_food')}+${finds}` : '';
+      G.UI.toast(`Открыта область «${reg.name}»${found.length ? ': ' + found.join(', ') : ''}${auto ? ' (дозорные)' : ''}${bonus}`);
     });
     G.on('tile', (i) => R.redrawTile(i));
     G.on('roadsVisual', () => { if (R.worldC) R.redrawAll(); });

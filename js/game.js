@@ -34,9 +34,9 @@
     prodMult(res) { return (1 + 0.1 * this.skill('prod')) * (1 + 0.25 * this.skill(RES_SKILL[res])) * (1 + 0.2 * this.up(RES_UP[res])); },
     processMult() { return (1 + 0.2 * this.skill('masters')) * (1 + 0.15 * this.up('carts')); },
     roadBonus() { return B.roadBonus + 0.1 * this.skill('roads') + 0.1 * this.up('pavement'); },
-    foodPerResident() { return B.foodPerResident * (1 - 0.1 * this.up('cellars')); },
-    marketFee() { return Math.max(0.04, B.marketFee - 0.04 * this.up('fair')); },
-    fedMult() { return (this.fedNow ? 1 + B.fedBonus : 1) * (this.hungry ? B.hungerMult : 1); },
+    foodPerResident() { return B.foodPerResident * (1 - 0.1 * this.up('cellars')) * (1 - 0.08 * this.skill('thrift')); },
+    marketFee() { return Math.max(0.04, B.marketFee - 0.04 * this.up('fair') - 0.03 * this.skill('trade')); },
+    fedMult() { return (this.fedNow ? 1 + B.fedBonus + 0.1 * this.skill('cook') : 1) * (this.hungry ? B.hungerMult : 1); },
     hallDef(lvl) { return G.HALL[(lvl || this.s.hallLvl) - 1]; },
     hallName() { return this.hallDef().name; },
     arrivalTime() { return Math.max(5, B.arrivalTime * (1 - 0.15 * this.skill('boats')) * (1 - 0.15 * this.up('lighthouse'))); },
@@ -48,7 +48,7 @@
     },
     costOf(type) {
       const c = G.BUILDINGS[type].cost || {};
-      if (type === 'road') return Object.assign({}, c);
+      if (type === 'road') return { stone: Math.max(1, c.stone - this.skill('pavers')) };
       const k = 1 - 0.08 * this.skill('carpenter');
       const out = {};
       for (const r in c) out[r] = discount(c[r], k);
@@ -139,7 +139,7 @@
       s.pick = 0;
       s.target = -1;
       s.colonized = false;
-      s.hallLvl = 1;
+      s.hallLvl = 1 + this.skill('found');
       s.up = {};
       s.queue = [];
       s.exp = [];
@@ -483,7 +483,12 @@
       s.revealed[rid] = true;
       s.progress[rid] = 0;
       if (s.target === rid) s.target = -1;
-      G.emit('reveal', { rid, silent, auto });
+      let finds = 0;
+      if (!silent && this.skill('finds')) {
+        finds = 5 * this.skill('finds');
+        s.res.wood += finds; s.res.stone += finds; s.res.food += finds;
+      }
+      G.emit('reveal', { rid, silent, auto, finds });
       if (!silent && this.revealedCount() === this.w.regions.length && !s.colonized) {
         s.colonized = true;
         G.emit('colonized');
@@ -596,7 +601,7 @@
       if (this.idle <= 0) return { ok: false, reason: 'Нет свободных жителей' };
       const dur = this.caveTime(k), d = this.caveDepth(k);
       // опасность у каждого похода своя и заранее неизвестна
-      const risk = Math.min(0.75, 0.08 + Math.random() * 0.42 + 0.05 * d) * (1 - 0.1 * this.up('torches'));
+      const risk = Math.min(0.75, 0.08 + Math.random() * 0.42 + 0.05 * d) * (1 - 0.1 * this.up('torches')) * (1 - 0.08 * this.skill('spelunk'));
       this.s.exp.push({ k, t: dur, dur, risk });
       this.recalc();
       this.assignPerson({ kind: 'cave', k });
@@ -613,7 +618,7 @@
         return;
       }
       const final = d + 1 >= max;
-      const m = (1 + 0.7 * d) * (final ? 2 : 1);
+      const m = (1 + 0.7 * d) * (final ? 2 : 1) * (1 + 0.15 * this.skill('spelunk'));
       const table = [['wood', 30, 70], ['stone', 25, 60], ['food', 25, 60], ['gold', 8, 20], ['planks', 6, 16], ['blocks', 6, 16]];
       if (d >= 1) table.push(['ingots', 2, 6]);
       const loot = {};
@@ -896,6 +901,13 @@
         case 'wind': return `+${l} открытых областей на старте`;
         case 'sight': return 'ресурсы видны сквозь туман';
         case 'legacy': return `+${10 * l}% очков престижа`;
+        case 'finds': return `+${5 * l} дерева, камня и еды за каждую область`;
+        case 'spelunk': return `опасность −${8 * l}%, добыча +${15 * l}%`;
+        case 'trade': return `комиссия рынка ${Math.round(this.marketFee() * 100)}%`;
+        case 'cook': return `сытые рабочие +${Math.round((B.fedBonus + 0.1 * l) * 100)}%`;
+        case 'thrift': return `житель ест ${(this.foodPerResident() * 60).toFixed(1)} еды в минуту`;
+        case 'found': return 'остров начинается с Хижины';
+        case 'pavers': return `дорога — ${this.costOf('road').stone} камень за клетку`;
         case 'boats': return `житель плывёт ${Math.round(this.arrivalTime())} с`;
         default: return '';
       }
