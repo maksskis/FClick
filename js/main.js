@@ -96,15 +96,16 @@
     if (!loaded) setTimeout(() => G.UI.toast('Туман окутал остров. Кликайте по нему, чтобы разведать земли.'), 600);
 
     bindInput(canvas);
-    window.addEventListener('resize', () => R.resize());
+    window.addEventListener('resize', () => { R.resize(); if (document.getElementById('ups').classList.contains('show')) G.UI.placeUps(); });
     window.addEventListener('beforeunload', () => G.Game.save());
     document.addEventListener('visibilitychange', () => { if (document.hidden) G.Game.save(); });
     setInterval(() => G.Game.save(), 15000);
 
     let last = performance.now(), uiT = 0, acc = 0;
     function frame(now) {
-      let dt = (now - last) / 1000;
-      last = now;
+      // первый кадр rAF может прийти с меткой раньше старта — время не должно идти назад
+      let dt = Math.max(0, (now - last) / 1000);
+      last = Math.max(last, now);
       if (dt > 0.25) dt = 0.25;
       acc += dt;
       while (acc >= 0.1) { G.Game.update(0.1); acc -= 0.1; }
@@ -359,6 +360,7 @@
 
     const keys = {};
     window.addEventListener('keydown', (e) => {
+      if (document.getElementById('ups').classList.contains('show') && e.key === 'Escape') { G.UI.closeUps(); return; }
       if (document.getElementById('market').classList.contains('show')) {
         if (e.key === 'Escape') G.UI.closeMarket();
         return;

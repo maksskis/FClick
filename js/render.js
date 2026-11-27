@@ -427,9 +427,9 @@
         const ti = Math.floor(p.y / TS) * w.W + Math.floor(p.x / TS);
         if (ti < 0 || ti >= w.region.length || !g.s.revealed[w.region[ti]]) continue;
         let frame, tool = null;
-        if (p.moving) frame = Math.floor(p.t * 6) % 2;
+        if (p.moving) frame = Math.abs(Math.floor(p.t * 6)) % 2;
         else if (p.job) {
-          frame = 2 + (Math.floor(p.t * 3.2) % 2);
+          frame = 2 + (Math.abs(Math.floor(p.t * 3.2)) % 2);
           if (p.job.kind === 'node') {
             const type = w.nodes[p.job.k].type;
             tool = type === 'berry' ? '#ee5a52' : type === 'fish' ? '#9a6a44' : '#9a9893';

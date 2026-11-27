@@ -165,7 +165,7 @@
       return `<h4>${icon('ic_person')} Жители</h4>
         <div class="row">Всего: <b>${g.s.pop}</b> из ${g.cap} мест${q.length ? ` · в пути ${q.length}` : ''}</div>
         <div class="row">Работают: <b>${g.workers}</b>, свободны: <b>${g.idle}</b>${g.s.exp.length ? ` · в катакомбах ${g.s.exp.length}` : ''}</div>
-        <div class="row">Едят: <b>${(g.s.pop * G.BAL.foodPerResident).toFixed(2)}</b> ${resIcon('food')}/с${g.hungry ? ' · <span class="bad">голод</span>' : ''}</div>
+        <div class="row">Едят: <b>${(g.s.pop * g.foodPerResident()).toFixed(2)}</b> ${resIcon('food')}/с${g.hungry ? ' · <span class="bad">голод</span>' : ''}</div>
         <div class="row dim">Места дают главное здание и дома с дорогой.</div>
         <p class="dim">Чем больше жителей, тем больше престижа при отплытии (сейчас ${g.prestigeGain()}).</p>`;
     },
@@ -255,6 +255,16 @@
       pick.innerHTML = `${icon('ic_hand')}<span class="lbl">Разведка +1</span><span class="c"></span>`;
       pick.onclick = () => this.doPick();
       this.bindTip(pick, () => this.pickTip());
+      const ups = $('#btn-ups');
+      ups.innerHTML = `<img src="${G.ICON_URL.ic_gear}" alt=""><span class="lbl">Улучшения</span><span class="badge"></span>`;
+      ups.onclick = (e) => { e.stopPropagation(); this.toggleUps(); };
+      this.bindTip(ups, () => `<h4>Улучшения города</h4><p>Баффы для поселения: добыча, мастерские, дороги, еда, рынок, катакомбы. Действуют до конца острова.</p>${G.Game.upsAffordable() ? `<div class="row">Можно купить сейчас: <b>${G.Game.upsAffordable()}</b></div>` : ''}`);
+      $('#ups').addEventListener('click', (e) => this.onUpsClick(e));
+      document.addEventListener('pointerdown', (e) => {
+        if (!$('#ups').classList.contains('show')) return;
+        if (e.target.closest('#ups') || e.target.closest('#btn-ups')) return;
+        this.closeUps();
+      });
     },
 
     toolTip(t) {
@@ -310,7 +320,7 @@
       }
       const cost = g.costOfHall(), many = Object.keys(cost).length > 2;
       up.innerHTML = `<span class="rn">${G.roman(lvl + 1)}</span><img class="hs" src="${G.ICON_URL['hall' + (lvl + 1)]}" alt="">
-        <span class="nm">${next.name}</span>${many ? '' : '<span class="ds">Улучшить главное здание</span>'}
+        <span class="nm">${next.name}</span>${many ? '' : '<span class="ds">Следующий уровень</span>'}
         <span class="cs${many ? ' grid' : ''}">${this.costHtml(cost, true)}</span>`;
       up.classList.toggle('poor', !g.canAfford(g.costOfHall()));
     },
@@ -345,8 +355,12 @@
       $('#btn-call').classList.toggle('queue', q.length > 0);
       $('#btn-call').classList.toggle('poor', g.s.res.food < c || g.s.pop + q.length >= g.cap);
       this.updateUpgrade();
+      const na = g.upsAffordable();
+      const badge = $('#btn-ups .badge');
+      if (badge.textContent !== (na ? String(na) : '')) badge.textContent = na ? String(na) : '';
+      if ($('#ups').classList.contains('show')) this.renderUps(true);
       const pc = g.pickCost();
-      $('#btn-pick .c').innerHTML = `${resIcon('gold')}${pc}`;
+      $('#btn-pick .c').innerHTML = `${resIcon('gold')}${pc} · сила ${g.clickPower()}`;
       $('#btn-pick').classList.toggle('poor', g.s.res.gold < pc);
       $('#btn-pick').classList.toggle('hidden', g.s.res.gold < 1 && g.s.pick === 0 && !g.w.nodes.some((n) => n.type === 'gold' && g.isRevealedTile(n.i)));
     },
@@ -358,7 +372,7 @@
     },
     doPick() {
       const r = G.Game.buyPick();
-      if (r.ok) { G.Audio.coin(); this.toast(`Сила клика: ${G.Game.clickPower()}`); }
+      if (r.ok) { G.Audio.coin(); this.toast(`${icon('ic_hand')} Кирка улучшена: сила клика ${G.Game.clickPower()}`); }
       else { G.Audio.error(); this.toast(r.reason, 'bad'); }
     },
 
@@ -457,6 +471,64 @@
       });
     },
 
+    // ---------- улучшения города: окно открывается вверх над кнопкой
+    upEffect(id, lvl) {
+      const pct = { axes: 20, picks: 20, nets: 20, sieve: 20, carts: 15, pavement: 10, cellars: 10, lighthouse: 15, torches: 10 }[id];
+      if (id === 'fair') return `комиссия рынка ${Math.round(Math.max(0.04, G.BAL.marketFee - 0.04 * lvl) * 100)}%`;
+      if (id === 'cellars' || id === 'torches') return `−${pct * lvl}%`;
+      return `+${pct * lvl}%`;
+    },
+    toggleUps() {
+      if ($('#ups').classList.contains('show')) { this.closeUps(); return; }
+      this.hideTip();
+      $('#ups').classList.add('show');
+      this.renderUps();
+      this.placeUps();
+      G.Audio.tick();
+    },
+    closeUps() { $('#ups').classList.remove('show'); },
+    placeUps() {
+      const btn = $('#btn-ups').getBoundingClientRect(), box = $('#ups');
+      const w = Math.min(400, window.innerWidth - 20);
+      box.style.width = w + 'px';
+      box.style.left = Math.max(10, Math.min(window.innerWidth - w - 10, btn.right - w)) + 'px';
+      box.style.bottom = (window.innerHeight - btn.top + 12) + 'px';
+      box.style.maxHeight = Math.max(200, btn.top - 80) + 'px';
+    },
+    renderUps(soft) {
+      const g = G.Game, box = $('#ups');
+      const rows = Object.keys(G.UPGRADES).map((id) => {
+        const d = G.UPGRADES[id], lvl = g.up(id), max = lvl >= d.max;
+        const cost = max ? null : g.upCost(id), ok = !max && g.canAfford(cost);
+        return `<div class="up-row ${max ? 'max' : ''}">
+          <img class="up-ic" src="${G.ICON_URL[d.icon]}" alt="">
+          <div class="up-main">
+            <div class="up-name">${d.name} <span class="up-lvl">${lvl}/${d.max}</span></div>
+            <div class="up-desc">${d.desc}${lvl ? ` · сейчас ${this.upEffect(id, lvl)}` : ''}</div>
+            ${max ? '<div class="up-desc">Улучшено до предела</div>' : `<div class="up-cost">${this.costHtml(cost, true)}</div>`}
+          </div>
+          ${max ? '' : `<button class="btn small up-buy ${ok ? 'primary' : ''}" data-id="${id}" ${ok ? '' : 'disabled'}>Улучшить</button>`}
+        </div>`;
+      }).join('');
+      const html = `<div class="up-head"><div><b>Улучшения города</b><div class="dim">Действуют до конца острова</div></div><button class="btn icon-only small up-x" aria-label="Закрыть">×</button></div>${rows}`;
+      if (soft && box.dataset.html === html) return;
+      box.dataset.html = html;
+      const scroll = box.scrollTop;
+      box.innerHTML = html;
+      box.scrollTop = scroll;
+    },
+    onUpsClick(e) {
+      const t = e.target.closest('button');
+      if (!t) return;
+      if (t.classList.contains('up-x')) { this.closeUps(); return; }
+      const id = t.dataset.id;
+      if (!id) return;
+      const r = G.Game.buyUp(id);
+      if (r.ok) { G.Audio.coin(); this.toast(`${G.UPGRADES[id].name}: ${G.roman(G.Game.up(id))} · ${this.upEffect(id, G.Game.up(id))}`); }
+      else { G.Audio.error(); this.toast(r.reason, 'bad'); }
+      this.renderUps();
+    },
+
     // ---------- рынок: бартер и авто-обмен
     openMarket(i) {
       this.marketI = i;
@@ -483,7 +555,7 @@
       const sp = g.autoTradeSpeed();
       const html = `
         <div class="mk-head"><h2>${icon('market', 'big')} Рынок</h2><button class="btn icon-only mk-x" aria-label="Закрыть">×</button></div>
-        <p class="dim">Бартер по курсу добычи: что дольше добывать, то дороже. Рынок берёт 20%.</p>
+        <p class="dim">Бартер по курсу добычи: что дольше добывать, то дороже. Рынок берёт ${Math.round(g.marketFee() * 100)}%.</p>
         ${b.on ? '' : '<p class="bad">Нет дороги к главному зданию — рынок закрыт.</p>'}
         <div class="mk-lab">Отдаю</div><div class="mk-res">${resBtns('from')}</div>
         <div class="mk-lab">Получаю</div><div class="mk-res">${resBtns('to')}</div>

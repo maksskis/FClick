@@ -40,8 +40,8 @@
       cancelAnimationFrame(this.raf);
       let last = performance.now();
       const loop = (now) => {
-        const dt = Math.min(0.1, (now - last) / 1000);
-        last = now;
+        const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
+        last = Math.max(last, now);
         this.drawBg(dt);
         if (this.mode) this.raf = requestAnimationFrame(loop);
       };

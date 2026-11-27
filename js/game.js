@@ -11,6 +11,7 @@
   G.emit = (n, d) => (handlers[n] || []).forEach((f) => f(d));
 
   const RES_SKILL = { wood: 'lumber', stone: 'quarry', gold: 'prospector', food: 'fishing' };
+  const RES_UP = { wood: 'axes', stone: 'picks', gold: 'sieve', food: 'nets' };
 
   const Game = (G.Game = {
     w: null, // мир (генерируется из seed)
@@ -27,13 +28,16 @@
     critChance() { return 0.04 * this.skill('crit'); },
     critMult() { return B.critMult + 3 * this.skill('temper'); },
     autoRate() { return this.towers * G.BUILDINGS.tower.autoclick + 0.5 * this.skill('tireless'); },
-    prodMult(res) { return (1 + 0.1 * this.skill('prod')) * (1 + 0.25 * this.skill(RES_SKILL[res])); },
-    processMult() { return 1 + 0.2 * this.skill('masters'); },
-    roadBonus() { return B.roadBonus + 0.1 * this.skill('roads'); },
+    up(id) { return (this.s && this.s.up && this.s.up[id]) || 0; },
+    prodMult(res) { return (1 + 0.1 * this.skill('prod')) * (1 + 0.25 * this.skill(RES_SKILL[res])) * (1 + 0.2 * this.up(RES_UP[res])); },
+    processMult() { return (1 + 0.2 * this.skill('masters')) * (1 + 0.15 * this.up('carts')); },
+    roadBonus() { return B.roadBonus + 0.1 * this.skill('roads') + 0.1 * this.up('pavement'); },
+    foodPerResident() { return B.foodPerResident * (1 - 0.1 * this.up('cellars')); },
+    marketFee() { return Math.max(0.04, B.marketFee - 0.04 * this.up('fair')); },
     fedMult() { return (this.fedNow ? 1 + B.fedBonus : 1) * (this.hungry ? B.hungerMult : 1); },
     hallDef(lvl) { return G.HALL[(lvl || this.s.hallLvl) - 1]; },
     hallName() { return this.hallDef().name; },
-    arrivalTime() { return B.arrivalTime * (1 - 0.15 * this.skill('boats')); },
+    arrivalTime() { return Math.max(5, B.arrivalTime * (1 - 0.15 * this.skill('boats')) * (1 - 0.15 * this.up('lighthouse'))); },
     capOf(t) {
       if (t === 'hall') return this.hallDef().cap + this.skill('pioneers');
       if (t === 'house') return G.BUILDINGS.house.cap + this.skill('spacious');
@@ -103,6 +107,7 @@
         pick: 0, target: -1, colonized: false,
         hallLvl: 1, queue: [], exp: [], caveDepth: {},
         market: { from: 'wood', to: 'stone', keep: 50, auto: false },
+        up: {},
         stats: { clicks: 0, crits: 0, built: 0, called: 0, time: 0 },
         prestige: { points: 0, earned: 0, islands: 0, skills: {} },
         opts: { muted: false },
@@ -133,6 +138,7 @@
       s.target = -1;
       s.colonized = false;
       s.hallLvl = 1;
+      s.up = {};
       s.queue = [];
       s.exp = [];
       s.caveDepth = {};
@@ -193,6 +199,7 @@
         s.prestige = Object.assign(this.freshState().prestige, data.prestige || {});
         s.opts = Object.assign(this.freshState().opts, data.opts || {});
         s.market = Object.assign(this.freshState().market, data.market || {});
+        s.up = Object.assign({}, data.up || {});
         this.s = s;
         const fresh = () => {
           // остров из старой версии не подходит — престиж и навыки сохраняем, остров новый
@@ -295,7 +302,7 @@
       for (const r of G.RES_ORDER) before[r] = s.res[r];
 
       // жители едят; если еды не хватает — голод, все работают вдвое медленнее
-      const eat = s.pop * B.foodPerResident * dt;
+      const eat = s.pop * this.foodPerResident() * dt;
       const wasHungry = this.hungry;
       this.hungry = s.res.food < eat;
       this.flow('food', 'Жители едят', -Math.min(eat, s.res.food), s.pop);
@@ -480,6 +487,36 @@
       return { ok: true };
     },
 
+    buyPick() {
+      const c = this.pickCost();
+      if (this.s.res.gold < c) return { ok: false, reason: 'Не хватает золота: нужно ' + c };
+      this.pay({ gold: c });
+      this.s.pick++;
+      return { ok: true };
+    },
+
+    // ---------- улучшения города
+    upCost(id) {
+      const d = G.UPGRADES[id], k = Math.pow(d.grow, this.up(id)), out = {};
+      for (const r in d.cost) out[r] = Math.ceil(d.cost[r] * k);
+      return out;
+    },
+    buyUp(id) {
+      const d = G.UPGRADES[id];
+      if (this.up(id) >= d.max) return { ok: false, reason: 'Улучшено до предела' };
+      const cost = this.upCost(id);
+      if (!this.canAfford(cost)) return { ok: false, reason: 'Не хватает: ' + this.missing(cost) };
+      this.pay(cost);
+      this.s.up[id] = this.up(id) + 1;
+      this.recalc();
+      return { ok: true, cost };
+    },
+    upsAffordable() {
+      let n = 0;
+      for (const id in G.UPGRADES) if (this.up(id) < G.UPGRADES[id].max && this.canAfford(this.upCost(id))) n++;
+      return n;
+    },
+
     // ---------- главное здание
     upgradeHall() {
       const s = this.s, next = G.HALL[s.hallLvl];
@@ -514,7 +551,7 @@
       if (this.idle <= 0) return { ok: false, reason: 'Нет свободных жителей' };
       const dur = this.caveTime(k), d = this.caveDepth(k);
       // опасность у каждого похода своя и заранее неизвестна
-      const risk = Math.min(0.75, 0.08 + Math.random() * 0.42 + 0.05 * d);
+      const risk = Math.min(0.75, 0.08 + Math.random() * 0.42 + 0.05 * d) * (1 - 0.1 * this.up('torches'));
       this.s.exp.push({ k, t: dur, dur, risk });
       this.recalc();
       this.assignPerson({ kind: 'cave', k });
@@ -558,7 +595,7 @@
       for (const x in def.input) v += def.input[x] * this.valueOf(x);
       return v / def.output[r];
     },
-    tradeRate(from, to) { return (this.valueOf(from) / this.valueOf(to)) * (1 - B.marketFee); },
+    tradeRate(from, to) { return (this.valueOf(from) / this.valueOf(to)) * (1 - this.marketFee()); },
     markets() {
       const list = [];
       for (const [i, b] of this.bldAt) if (b.t === 'market') list.push({ i, b });

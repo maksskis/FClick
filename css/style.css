@@ -94,7 +94,7 @@ body[data-tool="hand"] #world { cursor: pointer; }
   pointer-events: none;
 }
 #toolbar > * { pointer-events: auto; }
-#tools { display: flex; gap: 10px; overflow-x: auto; padding: 4px; max-width: 100%; min-width: 0; flex: 0 1 auto; scrollbar-width: none; }
+#tools { display: flex; gap: 8px; overflow-x: auto; padding: 4px; max-width: 100%; min-width: 0; flex: 0 1 auto; scrollbar-width: none; }
 #tools::-webkit-scrollbar { display: none; }
 .tool {
   position: relative; border: 0; width: 56px; height: 56px; flex: 0 0 auto;
@@ -109,15 +109,38 @@ body[data-tool="hand"] #world { cursor: pointer; }
 .tool .req { position: absolute; left: 4px; top: 2px; font-size: 12px; font-weight: 700; color: var(--text2); }
 .tool.locked img { opacity: .18; filter: grayscale(1); }
 .actions { display: flex; gap: 12px; padding: 4px; flex: 0 0 auto; }
-.btn.action { width: 170px; height: 60px; padding: 4px 14px 4px 50px; flex-direction: column; justify-content: center; gap: 1px; align-items: flex-start; position: relative; overflow: hidden; }
+.btn.action { width: 160px; height: 60px; padding: 4px 14px 4px 50px; flex-direction: column; justify-content: center; gap: 1px; align-items: flex-start; position: relative; overflow: hidden; }
 #btn-call .q { font-size: 12px; color: var(--text2); display: none; }
 #btn-call.queue .q { display: block; }
 #btn-call .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: transparent; }
 #btn-call .bar i { display: block; height: 100%; width: 0; background: var(--text); }
 
+/* кнопка и выпадающее окно улучшений города */
+.btn.ups { height: 60px; width: 72px; flex-direction: column; justify-content: center; gap: 2px; padding: 4px; position: relative; }
+.btn.ups img { width: 24px; height: 24px; image-rendering: pixelated; }
+.btn.ups .lbl { font-size: 11px; font-weight: 500; }
+.btn.ups .badge { position: absolute; top: 3px; right: 4px; min-width: 18px; height: 18px; padding: 0 4px; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; background: var(--text); color: var(--bg); }
+.btn.ups .badge:empty { display: none; }
+#ups {
+  position: fixed; z-index: 30; display: none; overflow-y: auto; padding: 12px 14px; background: var(--panel);
+  box-shadow: 0 -2px 0 0 var(--line2), 0 2px 0 0 var(--line2), -2px 0 0 0 var(--line2), 2px 0 0 0 var(--line2);
+}
+#ups.show { display: block; }
+.up-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 6px; font-size: 16px; }
+.up-head .dim { font-size: 13px; }
+.up-row { display: grid; grid-template-columns: 32px 1fr auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px dashed var(--line); }
+.up-row.max { opacity: .6; }
+.up-ic { width: 32px; height: 32px; image-rendering: pixelated; }
+.up-main { min-width: 0; }
+.up-name { font-weight: 700; font-size: 15px; }
+.up-lvl { font-weight: 500; font-size: 13px; color: var(--dim); margin-left: 4px; }
+.up-desc { font-size: 13px; color: var(--text2); }
+.up-cost { font-size: 13px; display: flex; flex-wrap: wrap; gap: 0 2px; margin-top: 2px; }
+.up-buy { white-space: nowrap; }
+
 /* улучшение главного здания: такой же ширины, как «Позвать», и вдвое выше */
 .btn.upgrade {
-  flex: 0 0 auto; width: 170px; height: 120px; margin: 4px; overflow: hidden; min-width: 0;
+  flex: 0 0 auto; width: 160px; height: 120px; margin: 4px; overflow: hidden; min-width: 0;
   display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 2px 8px;
   padding: 10px 12px; text-align: left;
 }
@@ -133,8 +156,8 @@ body[data-tool="hand"] #world { cursor: pointer; }
 .btn.upgrade .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .btn.upgrade.poor .rn, .btn.upgrade.poor .nm { color: var(--text2); }
 .btn.action > img.ic { position: absolute; left: 12px; top: 14px; width: 32px; height: 32px; }
-.btn.action .lbl { font-size: 16px; font-weight: 700; }
-.btn.action .c { font-size: 14px; color: var(--text2); display: inline-flex; align-items: center; gap: 4px; }
+.btn.action .lbl { font-size: 16px; font-weight: 700; white-space: nowrap; }
+.btn.action .c { font-size: 14px; color: var(--text2); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .btn.action .c img.ic { width: 16px; height: 16px; }
 .btn.action.poor { color: var(--dim); }
 .btn.action.poor .lbl { opacity: .6; }
@@ -291,6 +314,20 @@ body[data-tool="hand"] #world { cursor: pointer; }
 .skill.max { background: var(--text); box-shadow: 0 -3px 0 0 var(--gold), 0 3px 0 0 var(--gold), -3px 0 0 0 var(--gold), 3px 0 0 0 var(--gold); }
 .skill.max img { filter: invert(1) brightness(.15); }
 
+/* средние экраны: панель поджимается, чтобы все инструменты были видны */
+@media (max-width: 1460px) and (min-width: 761px) {
+  .tool { width: 50px; height: 50px; }
+  .tool img { width: 32px; height: 32px; }
+}
+@media (max-width: 1360px) and (min-width: 761px) {
+  #toolbar { gap: 10px; padding-left: 10px; padding-right: 10px; }
+  .tool { width: 46px; height: 46px; }
+  .btn.action { width: 140px; padding-left: 44px; }
+  .btn.action > img.ic { left: 8px; width: 28px; height: 28px; }
+  .btn.upgrade { width: 140px; }
+  .btn.action .lbl { font-size: 14px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #btn-voyage, .skill.afford, .toast, .chip.spent { animation: none; }
 }
@@ -314,6 +351,7 @@ body[data-tool="hand"] #world { cursor: pointer; }
   .btn.upgrade .nm { grid-column: 2; margin: 0; font-size: 14px; }
   .btn.upgrade .cs { grid-column: 2; font-size: 12px; }
   .btn.action { width: auto; min-width: 120px; }
+  .btn.ups { width: 60px; height: 52px; }
   .tool { width: 52px; height: 52px; }
   .tool img { width: 32px; height: 32px; }
   .tool .key { display: none; }
