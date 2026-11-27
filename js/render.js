@@ -15,6 +15,12 @@
   // туман: обычный и «изучаемый» (соседний)
   const FOG = [hex('#030303'), hex('#060606'), hex('#0a0a0a')];
   const FOGX = [hex('#0d0d0d'), hex('#111111'), hex('#171717')];
+  // плотность тумана видна по цвету: редкий — светлый и прозрачный, густой — тёмный и плотный
+  const FOGX_THIN = [hex('#181818'), hex('#202020'), hex('#2a2a2a')];
+  const FOGX_THICK = [hex('#050505'), hex('#070707'), hex('#0a0a0a')];
+  const FOG_THIN = [hex('#060606'), hex('#0a0a0a'), hex('#0f0f0f')];
+  const FOG_THICK = [hex('#020202'), hex('#040404'), hex('#060606')];
+  const lerpPal = (a, b, t) => a.map((c, i) => c.map((v, j) => Math.round(v + (b[i][j] - v) * t)));
   const FOG_BORDER = hex('#3d3d3b');
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
@@ -225,7 +231,8 @@
         for (let x = 0; x < W; x++) {
           const i = y * W + x, rid = w.region[i];
           if (g.s.revealed[rid]) continue;
-          const pal = explor[rid] ? FOGX : FOG;
+          const dens = rid >= 0 ? G.clamp((w.regions[rid].dens - 0.75) / 0.7, 0, 1) : 1;
+          const pal = explor[rid] ? lerpPal(FOGX_THIN, FOGX_THICK, dens) : lerpPal(FOG_THIN, FOG_THICK, dens);
           const rl = rev(x - 1, y), rr = rev(x + 1, y), ru = rev(x, y - 1), rd = rev(x, y + 1);
           const rul = rev(x - 1, y - 1), rur = rev(x + 1, y - 1), rdl = rev(x - 1, y + 1), rdr = rev(x + 1, y + 1);
           const near = rl || rr || ru || rd || rul || rur || rdl || rdr;
@@ -246,7 +253,7 @@
               }
               const gx = x * TS + px, gy = y * TS + py;
               const cv = this.cloud[(gy >> 2) * this.cloudW + (gx >> 2)];
-              const v = cv * 2.2 - 0.55 + (bay - 0.5) * 0.5;
+              const v = cv * 2.2 - 0.55 + (bay - 0.5) * 0.5 - (dens - 0.5) * 0.5;
               let c = v < 0.35 ? pal[0] : v < 0.75 ? pal[1] : pal[2];
               if ((bl && px === 0) || (br && px === 15) || (bu && py === 0) || (bd && py === 15)) {
                 if ((gx + gy) % 3 !== 0) c = FOG_BORDER;

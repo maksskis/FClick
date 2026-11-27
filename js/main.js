@@ -30,10 +30,10 @@
     G.on('tile', (i) => R.redrawTile(i));
     G.on('roadsVisual', () => { if (R.worldC) R.redrawAll(); });
     const ic = (n) => `<img class="ic" src="${G.ICON_URL[n]}">`;
-    G.on('arrived', () => {
+    G.on('arrived', (e) => {
       if (G.offline) return;
       G.Audio.coin();
-      G.UI.toast(`${ic('ic_person')} Новый житель прибыл на остров`);
+      G.UI.toast(`${ic('ic_person')} ${e && e.auto ? 'Новый житель пришёл сам' : 'Новый житель прибыл на остров'}`);
     });
     let hungerToastAt = -1e9;
     G.on('hunger', (on) => {
@@ -221,20 +221,19 @@
     return true;
   }
 
+  // дорога строится сразу, без подтверждения: путь и цена уже видны у курсора
   function roadFinish(i, err) {
     const g = G.Game, w = g.w;
     const res = g.findRoad(R.roadStart, i);
-    if (!res) return err('Сюда дорогу не проложить');
+    if (!res) { cancelRoad(); return err('Сюда дорогу не проложить'); }
     if (!res.pave.length) { cancelRoad(); return err('Дорога здесь уже есть'); }
-    R.roadPending = res;
-    G.UI.confirmRoad(res, () => {
-      const r = g.buildRoad(res.pave);
-      if (!r.ok) { G.Audio.error(); G.UI.toast(r.reason, 'bad'); return; }
-      G.Audio.build();
-      for (const t of res.pave) puff(t % w.W, (t / w.W) | 0);
-      const last = res.pave[res.pave.length - 1];
-      R.addCostFloat((last % w.W) * TS + 8, ((last / w.W) | 0) * TS + 2, r.cost);
-    }, cancelRoad);
+    const r = g.buildRoad(res.pave);
+    cancelRoad();
+    if (!r.ok) return err(r.reason);
+    G.Audio.build();
+    for (const t of res.pave) puff(t % w.W, (t / w.W) | 0);
+    const last = res.pave[res.pave.length - 1];
+    R.addCostFloat((last % w.W) * TS + 8, ((last / w.W) | 0) * TS + 2, r.cost);
   }
 
   function cancelRoad() {

@@ -39,6 +39,8 @@
     fedMult() { return (this.fedNow ? 1 + B.fedBonus + 0.1 * this.skill('cook') : 1) * (this.hungry ? B.hungerMult : 1); },
     hallDef(lvl) { return G.HALL[(lvl || this.s.hallLvl) - 1]; },
     hallName() { return this.hallDef().name; },
+    // жители приходят сами раз в минуту (быстрее с «Быстрыми лодками» и маяком)
+    autoInterval() { return 2 * this.arrivalTime(); },
     arrivalTime() { return Math.max(5, B.arrivalTime * (1 - 0.15 * this.skill('boats')) * (1 - 0.15 * this.up('lighthouse'))); },
     capOf(t) {
       if (t === 'hall') return this.hallDef().cap + this.skill('pioneers');
@@ -107,7 +109,7 @@
         res: { wood: 0, stone: 0, gold: 0, food: 0, planks: 0, blocks: 0, meals: 0, smoked: 0, ingots: 0 },
         pop: B.startPop, revealed: [], progress: [], bld: [], roads: [], nodeW: [],
         pick: 0, target: -1, colonized: false,
-        hallLvl: 1, queue: [], exp: [], caveDepth: {},
+        hallLvl: 1, queue: [], exp: [], caveDepth: {}, autoT: 0,
         market: { from: 'wood', to: 'stone', keep: 50, auto: false },
         up: {},
         stats: { clicks: 0, crits: 0, built: 0, called: 0, time: 0 },
@@ -142,6 +144,7 @@
       s.hallLvl = 1 + this.skill('found');
       s.up = {};
       s.queue = [];
+      s.autoT = 0;
       s.exp = [];
       s.caveDepth = {};
       this.buildRuntime();
@@ -408,6 +411,16 @@
           s.pop++;
           this.addPerson(true);
           G.emit('arrived');
+        }
+      }
+      // жители приходят сами, если есть место и нет голода (иначе таймер ждёт)
+      if (s.pop + s.queue.length < this.cap && !this.hungry) {
+        s.autoT = (s.autoT || 0) + dt;
+        if (s.autoT >= this.autoInterval()) {
+          s.autoT = 0;
+          s.pop++;
+          this.addPerson(true);
+          G.emit('arrived', { auto: true });
         }
       }
       // экспедиции в катакомбы

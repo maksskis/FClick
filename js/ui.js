@@ -167,7 +167,7 @@
         <div class="row">Всего: <b>${g.s.pop}</b> из ${g.cap} мест${q.length ? ` · в пути ${q.length}` : ''}</div>
         <div class="row">Работают: <b>${g.workers}</b>, свободны: <b>${g.idle}</b>${g.s.exp.length ? ` · в катакомбах ${g.s.exp.length}` : ''}</div>
         <div class="row">Едят: <b>${(g.s.pop * g.foodPerResident()).toFixed(2)}</b> ${resIcon('food')}/с${g.hungry ? ' · <span class="bad">голод</span>' : ''}</div>
-        <div class="row dim">Места дают главное здание и дома с дорогой.</div>
+        <div class="row dim">Места дают главное здание и дома с дорогой. Если место есть, новый житель приходит сам раз в ${Math.round(g.autoInterval())} с.</div>
         <p class="dim">Чем больше жителей, тем больше престижа при отплытии (сейчас ${g.prestigeGain()}).</p>`;
     },
     islandTip() {
@@ -288,7 +288,7 @@
     callTip() {
       const g = G.Game, c = g.callCost(), q = g.s.queue;
       const full = g.s.pop + q.length >= g.cap;
-      return `<h4>Позвать жителя</h4><p>Житель приплывёт за ${Math.round(g.arrivalTime())} с. Если позвать нескольких, они встанут в очередь и приплывут по одному.</p>
+      return `<h4>Позвать жителя</h4><p>Жители и так приходят сами раз в ${Math.round(g.autoInterval())} с, если есть место. Позвать — быстрее: житель приплывёт за ${Math.round(g.arrivalTime())} с, несколько встанут в очередь.</p>
         <div class="row">Стоимость: ${this.costHtml({ food: c })}</div>
         <div class="row ${full ? 'bad' : ''}">Места: <b>${g.s.pop}${q.length ? ' + ' + q.length : ''} / ${g.cap}</b>${full ? ' — нужен дом с дорогой' : ''}</div>
         ${q.length ? `<div class="row">В пути: <b>${q.length}</b>, следующий через ${Math.ceil(q[0].t)} с</div>` : ''}`;
@@ -352,9 +352,15 @@
       }
       const c = g.callCost(), q = g.s.queue;
       $('#btn-call .c').innerHTML = `${resIcon('food')}${c}`;
-      $('#btn-call .q').textContent = q.length ? `в пути ${q.length} · ${Math.ceil(q[0].t)} с` : '';
-      $('#btn-call .bar i').style.width = q.length ? Math.round(100 * (1 - q[0].t / g.arrivalTime())) + '%' : '0';
-      $('#btn-call').classList.toggle('queue', q.length > 0);
+      const space = g.s.pop + q.length < g.cap;
+      let qt = '', bar = 0;
+      if (q.length) { qt = `в пути ${q.length} · ${Math.ceil(q[0].t)} с`; bar = 1 - q[0].t / g.arrivalTime(); }
+      else if (!space) qt = 'нет мест';
+      else if (g.hungry) qt = 'голод — не идут';
+      else { qt = `сам через ${Math.ceil(g.autoInterval() - (g.s.autoT || 0))} с`; bar = (g.s.autoT || 0) / g.autoInterval(); }
+      if ($('#btn-call .q').textContent !== qt) $('#btn-call .q').textContent = qt;
+      $('#btn-call .bar i').style.width = Math.round(100 * bar) + '%';
+      $('#btn-call').classList.add('queue');
       $('#btn-call').classList.toggle('poor', g.s.res.food < c || g.s.pop + q.length >= g.cap);
       this.updateUpgrade();
       const na = g.upsAffordable();
@@ -394,9 +400,7 @@
           const list = Object.keys(cnt).map((t) => `${G.NODES[t].name} ×${cnt[t]}`).join(', ');
           sight = `<div class="row dim">${list || 'Ресурсов нет'}</div>`;
         }
-        const dw = reg.dens < 0.9 ? 'редкий' : reg.dens < 1.1 ? 'обычный' : reg.dens < 1.3 ? 'густой' : 'очень густой';
-        const hw = reg.hops === 1 ? 'шаг' : reg.hops < 5 ? 'шага' : 'шагов';
-        return `<h4>Неизведанная область</h4><div class="region">Туман ${dw} · ${reg.hops} ${hw} от старта</div><div class="row">Разведано: <b>${Math.floor(prog)} / ${cost}</b></div>${sight}`;
+        return `<h4>Неизведанная область</h4><div class="row">Разведано: <b>${Math.floor(prog)} / ${cost}</b></div>${sight}`;
       }
       // при стройке подсказки не нужны: цена и причина видны прямо у курсора
       if (G.R.tool !== 'hand') return '';
@@ -459,24 +463,7 @@
       return '';
     },
 
-    confirmRoad(res, onBuild, onCancel) {
-      const g = G.Game, n = res.pave.length;
-      const cost = g.roadCost(n);
-      const ok = g.canAfford(cost);
-      const reuse = res.route.filter((i) => g.roads[i]).length;
-      this.modal({
-        title: 'Проложить дорогу?',
-        sub: 'Путь подсвечен на карте',
-        light: true,
-        html: `<p>Новых клеток: <b>${n}</b>${reuse ? `, ещё ${reuse} по готовой дороге` : ''}.</p>
-          <p>Стоимость: ${this.costHtml(cost)}</p>
-          ${ok ? '' : `<p class="bad">Не хватает: ${g.missing(cost)}</p>`}`,
-        buttons: ok
-          ? [{ label: 'Строить', primary: true, onClick: onBuild }, { label: 'Отмена' }]
-          : [{ label: 'Понятно', primary: true }],
-        onClose: onCancel,
-      });
-    },
+
 
     // ---------- улучшения города: окно открывается вверх над кнопкой
     // эффект улучшения в едином формате: «+20%», «−10%»
