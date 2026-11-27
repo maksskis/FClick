@@ -11,6 +11,10 @@
   --bad: #ee7a72;
   --gold: #ffd04a;
   --font: 'Rubik', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* единый стиль надписей во всех окнах: заголовок, текст, подписи */
+  --fs-title: 16px;
+  --fs-body: 14px;
+  --fs-small: 13px;
   color-scheme: dark;
 }
 
@@ -126,13 +130,14 @@ body[data-tool="hand"] #world { cursor: pointer; }
   box-shadow: 0 -2px 0 0 var(--line2), 0 2px 0 0 var(--line2), -2px 0 0 0 var(--line2), 2px 0 0 0 var(--line2);
 }
 #ups.show { display: block; }
-.up-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 6px; font-size: 16px; }
-.up-head .dim { font-size: 13px; }
+.up-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; font-size: var(--fs-title); }
+.up-head b { font-weight: 700; }
+.up-head .dim { font-size: var(--fs-small); font-weight: 400; margin-top: 2px; }
 .up-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) 104px; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px dashed var(--line); }
 .up-row.max .up-ic, .up-row.max .up-main { opacity: .6; }
 .up-ic { width: 32px; height: 32px; image-rendering: pixelated; }
 .up-main { min-width: 0; display: flex; flex-direction: column; }
-.up-name, .up-line, .up-cost { height: 19px; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+.up-name, .up-line, .up-cost { height: 19px; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-body); }
 .up-name { display: flex; align-items: baseline; gap: 8px; font-weight: 700; }
 .up-title { overflow: hidden; text-overflow: ellipsis; }
 .up-lvl { flex: 0 0 auto; font-weight: 500; color: var(--dim); }
@@ -176,20 +181,21 @@ body[data-tool="hand"] #world { cursor: pointer; }
 /* ---------- подсказка */
 #tooltip {
   position: fixed; z-index: 100; pointer-events: none;
-  max-width: 320px; padding: 11px 13px; font-size: 15px; line-height: 1.4;
+  max-width: 320px; padding: 12px 14px; font-size: var(--fs-body); line-height: 1.4;
+  display: flex; flex-direction: column;
   opacity: 0; transition: opacity .08s;
   background: rgba(20,20,20,0.98);
 }
 #tooltip.show { opacity: 1; }
-#tooltip h4 { margin: 0 0 6px; font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
-#tooltip p { margin: 0 0 6px; color: var(--text2); }
+#tooltip h4 { order: -2; margin: 0 0 2px; font-size: var(--fs-title); font-weight: 700; display: flex; align-items: center; gap: 8px; }
+#tooltip p { margin: 6px 0 4px; color: var(--text2); }
 #tooltip .row { margin: 3px 0; }
 #tooltip b { font-weight: 700; }
 #tooltip .dim, .dim { color: var(--dim); }
 #tooltip .bad, .bad { color: var(--bad); }
-#tooltip .hint { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); color: var(--text); font-size: 14px; font-weight: 500; }
+#tooltip .hint { margin-top: 8px; padding-top: 7px; border-top: 1px dashed var(--line); color: var(--text); font-size: var(--fs-body); font-weight: 500; }
 #tooltip .hint.bad { color: var(--bad); }
-#tooltip .region { font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 4px; font-weight: 500; }
+#tooltip .region { order: -1; font-size: var(--fs-small); color: var(--dim); margin-bottom: 4px; }
 .cost { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; font-weight: 500; }
 #tooltip .depth { font-size: 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pips { display: inline-flex; gap: 4px; }
@@ -207,7 +213,7 @@ body[data-tool="hand"] #world { cursor: pointer; }
   display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none;
   width: min(92vw, 600px);
 }
-.toast { padding: 9px 14px; font-size: 15px; text-align: center; animation: toastIn .15s steps(3); }
+.toast { padding: 9px 14px; font-size: var(--fs-body); text-align: center; animation: toastIn .15s steps(3); }
 .toast.bad { color: var(--bad); }
 .toast.out { opacity: 0; transition: opacity .4s; }
 @keyframes toastIn { from { transform: translateY(-6px); opacity: 0; } }
@@ -223,11 +229,10 @@ body[data-tool="hand"] #world { cursor: pointer; }
   animation: toastIn .15s steps(3);
 }
 .event.bad { box-shadow: 0 -2px 0 0 var(--bad), 0 2px 0 0 var(--bad), -2px 0 0 0 var(--bad), 2px 0 0 0 var(--bad); }
-.event .ev-title { font-weight: 700; font-size: 16px; margin-bottom: 6px; }
-.event p { margin: 0 0 8px; color: var(--text2); font-size: 14px; line-height: 1.4; }
-.event .ev-loot { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 10px; font-weight: 500; }
-.event .btn { float: right; }
-.event::after { content: ""; display: block; clear: both; }
+.event .ev-title { font-weight: 700; font-size: var(--fs-title); margin-bottom: 6px; }
+.event p { margin: 0 0 10px; color: var(--text2); font-size: var(--fs-body); line-height: 1.4; }
+.event .ev-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px dashed var(--line); padding-top: 9px; }
+.event .ev-loot { display: flex; flex-wrap: wrap; gap: 4px 8px; font-weight: 500; font-size: var(--fs-body); }
 
 /* ---------- рынок */
 #market {
@@ -240,9 +245,9 @@ body[data-tool="hand"] #world { cursor: pointer; }
   box-shadow: 0 -2px 0 0 var(--line2), 0 2px 0 0 var(--line2), -2px 0 0 0 var(--line2), 2px 0 0 0 var(--line2);
 }
 .mk-box .up-head b { display: inline-flex; align-items: center; gap: 6px; }
-.mk-sec { border-top: 1px dashed var(--line); padding: 10px 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.mk-sec { border-top: 1px dashed var(--line); padding: 10px 0; display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-body); }
 .mk-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; align-items: center; min-height: 32px; }
-.mk-lab { color: var(--dim); font-size: 13px; }
+.mk-lab { color: var(--dim); font-size: var(--fs-small); }
 .mk-val { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .mk-res { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; width: 100%; }
 .mk-r { min-height: 32px; padding: 4px 6px; justify-content: center; gap: 5px; font-size: 13px; }
@@ -264,15 +269,13 @@ body[data-tool="hand"] #world { cursor: pointer; }
 }
 #modal.show { display: grid; }
 #modal.light { background: rgba(0,0,0,0.18); place-items: end center; padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
-#modal.light .modal-box { width: min(360px, 100%); padding: 14px 16px; }
-#modal.light .modal-box h2 { font-size: 19px; margin-bottom: 8px; }
-#modal.light .modal-body p { margin-bottom: 6px; }
-#modal.light .modal-btns { margin-top: 10px; }
-.modal-box { width: min(460px, 100%); padding: 20px 22px; }
-.modal-box h2 { margin: 0 0 12px; font-size: 24px; font-weight: 700; text-wrap: balance; }
-.modal-body p { margin: 0 0 10px; line-height: 1.45; color: var(--text2); }
-.modal-btns { display: flex; gap: 12px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
-.modal-btns .btn { min-width: 90px; justify-content: center; }
+#modal.light .modal-box { width: min(360px, 100%); }
+.modal-box { width: min(440px, 100%); padding: 12px 14px; background: var(--panel);
+  box-shadow: 0 -2px 0 0 var(--line2), 0 2px 0 0 var(--line2), -2px 0 0 0 var(--line2), 2px 0 0 0 var(--line2); }
+.modal-body { border-top: 1px dashed var(--line); padding-top: 10px; font-size: var(--fs-body); }
+.modal-body p { margin: 0 0 8px; line-height: 1.45; color: var(--text2); }
+.modal-btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 4px; padding-top: 10px; border-top: 1px dashed var(--line); flex-wrap: wrap; }
+.modal-btns .btn { min-width: 96px; justify-content: center; }
 
 /* ---------- престиж */
 #prestige {
@@ -286,11 +289,11 @@ body[data-tool="hand"] #world { cursor: pointer; }
 #plines line.half { stroke: var(--dim); stroke-dasharray: 6 6; }
 #plines line.off { stroke: var(--line); stroke-dasharray: 3 7; }
 .p-head { position: absolute; top: 18px; left: 0; right: 0; text-align: center; pointer-events: none; }
-.p-head h1 { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: 1px; text-shadow: 0 3px 0 #000; }
-.p-points { font-size: 20px; margin-top: 4px; }
+.p-head h1 { margin: 0; font-size: 22px; font-weight: 700; text-shadow: 0 2px 0 #000; }
+.p-points { font-size: var(--fs-title); margin-top: 4px; }
 .p-points span { font-weight: 700; color: var(--text); }
-.p-sub { color: var(--dim); font-size: 15px; margin-top: 2px; }
-.p-lock { margin: 8px auto 0; max-width: min(560px, 92vw); color: var(--text2); font-size: 14px; }
+.p-sub { color: var(--dim); font-size: var(--fs-small); margin-top: 2px; }
+.p-lock { margin: 8px auto 0; max-width: min(560px, 92vw); color: var(--text2); font-size: var(--fs-small); }
 .p-lock:empty { display: none; }
 #prestige.readonly .skill { cursor: default; }
 .p-foot { position: absolute; bottom: 24px; left: 0; right: 0; text-align: center; }
@@ -302,7 +305,7 @@ body[data-tool="hand"] #world { cursor: pointer; }
   box-shadow: 0 -3px 0 0 var(--line), 0 3px 0 0 var(--line), -3px 0 0 0 var(--line), 3px 0 0 0 var(--line);
 }
 .skill img { width: var(--ski, 32px); height: var(--ski, 32px); image-rendering: pixelated; }
-.skill .lvl { position: absolute; top: calc(var(--sk, 52px) + 4px); left: 50%; transform: translateX(-50%); font-size: 13px; font-weight: 500; color: var(--dim); white-space: nowrap; text-shadow: 0 2px 0 #000; }
+.skill .lvl { position: absolute; top: calc(var(--sk, 52px) + 4px); left: 50%; transform: translateX(-50%); font-size: var(--fs-small); font-weight: 500; color: var(--dim); white-space: nowrap; text-shadow: 0 2px 0 #000; }
 .skill.hidden { display: none; }
 .skill.locked { opacity: .35; cursor: default; }
 .skill.available { box-shadow: 0 -3px 0 0 var(--dim), 0 3px 0 0 var(--dim), -3px 0 0 0 var(--dim), 3px 0 0 0 var(--dim); }
@@ -373,5 +376,5 @@ body[data-tool="hand"] #world { cursor: pointer; }
   .mk-r { padding: 4px 3px; font-size: 12px; }
   #modal.light { padding-bottom: calc(160px + env(safe-area-inset-bottom)); }
   .skill .lvl { font-size: 11px; }
-  .p-head h1 { font-size: 24px; }
+  .p-head h1 { font-size: 20px; }
 }

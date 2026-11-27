@@ -464,6 +464,7 @@
       const reuse = res.route.filter((i) => g.roads[i]).length;
       this.modal({
         title: 'Проложить дорогу?',
+        sub: 'Путь подсвечен на карте',
         light: true,
         html: `<p>Новых клеток: <b>${n}</b>${reuse ? `, ещё ${reuse} по готовой дороге` : ''}.</p>
           <p>Стоимость: ${this.costHtml(cost)}</p>
@@ -613,7 +614,7 @@
     // карточка события (катакомбы): не останавливает игру, закрывается кнопкой
     event(opts) {
       const card = el('div', 'event ' + (opts.kind || ''));
-      card.innerHTML = `<div class="ev-title">${opts.title}</div><p>${opts.text}</p>${opts.loot ? `<div class="ev-loot">${opts.loot}</div>` : ''}<button class="btn small">Понятно</button>`;
+      card.innerHTML = `<div class="ev-title">${opts.title}</div><p>${opts.text}</p><div class="ev-foot">${opts.loot ? `<div class="ev-loot">${opts.loot}</div>` : '<div></div>'}<button class="btn small">Понятно</button></div>`;
       card.querySelector('button').onclick = () => card.remove();
       $('#events').appendChild(card);
       const all = $('#events').children;
@@ -636,10 +637,10 @@
       m.innerHTML = '';
       m.className = opts.light ? 'light' : '';
       const box = el('div', 'modal-box');
-      box.innerHTML = `<h2>${opts.title}</h2><div class="modal-body">${opts.html}</div>`;
+      box.innerHTML = `<div class="up-head"><div><b>${opts.title}</b>${opts.sub ? `<div class="dim">${opts.sub}</div>` : ''}</div></div><div class="modal-body">${opts.html}</div>`;
       const btns = el('div', 'modal-btns');
       for (const b of opts.buttons) {
-        const bt = el('button', 'btn' + (b.primary ? ' primary' : ''), b.label);
+        const bt = el('button', 'btn small' + (b.primary ? ' primary' : ''), b.label);
         bt.onclick = () => { this.closeModal(); G.Audio.tick(); b.onClick && b.onClick(); };
         btns.appendChild(bt);
       }
@@ -662,6 +663,7 @@
       const gain = g.prestigeGain();
       this.modal({
         title: first ? 'Остров колонизирован!' : 'Путешествие',
+        sub: 'Все области открыты',
         html: `<p>${first ? 'Туман рассеялся — весь остров ваш.' : 'Весь остров открыт.'} Отправиться в путешествие в поисках нового острова?</p>
           <p>Вы получите <b>${gain}</b> ${icon('ic_star')} очков престижа. Их число растёт от количества жителей (сейчас ${g.s.pop}).</p>
           <p class="dim">Остров, постройки и ресурсы останутся позади. Навыки престижа сохраняются навсегда.</p>`,
@@ -675,6 +677,7 @@
     openMenu() {
       this.modal({
         title: 'Меню',
+        sub: 'Сохранение и новая игра',
         html: `<p>Игра сохраняется автоматически каждые 15 секунд и при закрытии вкладки.</p>
           <p class="dim">Остров №${G.Game.s.prestige.islands + 1} · кликов по туману: ${G.Game.s.stats.clicks} · построек: ${G.Game.s.stats.built}</p>`,
         buttons: [
@@ -687,6 +690,7 @@
     confirmReset() {
       this.modal({
         title: 'Начать заново?',
+        sub: 'Это нельзя отменить',
         html: '<p>Весь прогресс, включая престиж и навыки, будет удалён.</p>',
         buttons: [
           { label: 'Удалить всё', onClick: () => { G.Game.resetAll(); this.toast('Новая игра'); } },

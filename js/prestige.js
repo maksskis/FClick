@@ -80,7 +80,9 @@
       else state = `<div class="row ${g.s.prestige.points >= cost ? '' : 'bad'}">Стоимость: <b>${cost}</b> ${'<img class="ic" src="' + G.ICON_URL.ic_star + '">'}</div>`
         + (g.canSpendSkills() ? '' : '<div class="row dim">Изучить можно после колонизации острова</div>');
       const now = lvl > 0 ? `<div class="row">Сейчас: <b>${g.skillNow(id)}</b></div>` : '';
-      return `<h4>${s.name}</h4><p>${s.desc}</p><div class="row">Уровень: <b>${lvl} / ${s.max}</b></div>${now}${state}`;
+      const ring = G.SKILL_RING[id], mult = G.RING_MULT[ring];
+      const ringTxt = ring ? `<div class="region">Кольцо ${ring}${mult > 1 ? ` · цена ×${mult}` : ''}</div>` : '';
+      return `<h4>${s.name}</h4>${ringTxt}<p>${s.desc}</p><div class="row">Уровень: <b>${lvl} / ${s.max}</b></div>${now}${state}`;
     },
 
     layout() {

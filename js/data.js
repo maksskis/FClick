@@ -189,12 +189,6 @@
       desc: '+10% очков престижа за уровень.' },
   };
 
-  G.skillCost = function (id, lvl) {
-    const s = G.SKILLS[id];
-    if (s.cost) return s.cost[Math.min(lvl, s.cost.length - 1)];
-    return s.base + s.step * lvl;
-  };
-
   // Связи паутины в обе стороны
   G.SKILL_NEIGHBORS = {};
   for (const id in G.SKILLS) G.SKILL_NEIGHBORS[id] = new Set();
@@ -204,6 +198,23 @@
       G.SKILL_NEIGHBORS[l].add(id);
     }
   }
+
+  // Кольцо навыка — сколько шагов от «Начала пути». Чем дальше от центра, тем дороже
+  G.SKILL_RING = { start: 0 };
+  {
+    const q = ['start'];
+    for (let k = 0; k < q.length; k++) {
+      for (const n of G.SKILL_NEIGHBORS[q[k]]) {
+        if (G.SKILL_RING[n] === undefined) { G.SKILL_RING[n] = G.SKILL_RING[q[k]] + 1; q.push(n); }
+      }
+    }
+  }
+  G.RING_MULT = [1, 1, 3, 6, 10];
+  G.skillCost = function (id, lvl) {
+    const s = G.SKILLS[id];
+    const base = s.cost ? s.cost[Math.min(lvl, s.cost.length - 1)] : s.base + s.step * lvl;
+    return Math.round(base * (G.RING_MULT[G.SKILL_RING[id]] || 10));
+  };
 
   // Имена областей
   G.REGION_NOUNS = {
