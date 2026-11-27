@@ -128,15 +128,20 @@ body[data-tool="hand"] #world { cursor: pointer; }
 #ups.show { display: block; }
 .up-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 6px; font-size: 16px; }
 .up-head .dim { font-size: 13px; }
-.up-row { display: grid; grid-template-columns: 32px 1fr auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px dashed var(--line); }
-.up-row.max { opacity: .6; }
+.up-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) 104px; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px dashed var(--line); }
+.up-row.max .up-ic, .up-row.max .up-main { opacity: .6; }
 .up-ic { width: 32px; height: 32px; image-rendering: pixelated; }
-.up-main { min-width: 0; }
-.up-name { font-weight: 700; font-size: 15px; }
-.up-lvl { font-weight: 500; font-size: 13px; color: var(--dim); margin-left: 4px; }
-.up-desc { font-size: 13px; color: var(--text2); }
-.up-cost { font-size: 13px; display: flex; flex-wrap: wrap; gap: 0 2px; margin-top: 2px; }
-.up-buy { white-space: nowrap; }
+.up-main { min-width: 0; display: flex; flex-direction: column; }
+.up-name, .up-line, .up-cost { height: 19px; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+.up-name { display: flex; align-items: baseline; gap: 8px; font-weight: 700; }
+.up-title { overflow: hidden; text-overflow: ellipsis; }
+.up-lvl { flex: 0 0 auto; font-weight: 500; color: var(--dim); }
+.up-line { color: var(--text2); }
+.up-line.dim { color: var(--dim); }
+.up-cost { display: flex; align-items: center; gap: 0 2px; }
+.up-cost .cost { margin-right: 8px; }
+.up-buy { width: 104px; justify-content: center; white-space: nowrap; }
+.up-max { display: inline-flex; align-items: center; height: 36px; color: var(--dim); font-size: 14px; font-weight: 500; }
 
 /* улучшение главного здания: такой же ширины, как «Позвать», и вдвое выше */
 .btn.upgrade {
@@ -352,6 +357,11 @@ body[data-tool="hand"] #world { cursor: pointer; }
   .btn.upgrade .cs { grid-column: 2; font-size: 12px; }
   .btn.action { width: auto; min-width: 120px; }
   .btn.ups { width: 60px; height: 52px; }
+  #ups { padding: 10px 12px; }
+  .up-row { grid-template-columns: 28px minmax(0, 1fr) 88px; gap: 10px; }
+  .up-ic { width: 28px; height: 28px; }
+  .up-name, .up-line, .up-cost { font-size: 13px; }
+  .up-buy { width: 88px; padding-left: 4px; padding-right: 4px; font-size: 13px; }
   .tool { width: 52px; height: 52px; }
   .tool img { width: 32px; height: 32px; }
   .tool .key { display: none; }

@@ -472,11 +472,10 @@
     },
 
     // ---------- улучшения города: окно открывается вверх над кнопкой
+    // эффект улучшения в едином формате: «+20%», «−10%»
     upEffect(id, lvl) {
-      const pct = { axes: 20, picks: 20, nets: 20, sieve: 20, carts: 15, pavement: 10, cellars: 10, lighthouse: 15, torches: 10 }[id];
-      if (id === 'fair') return `комиссия рынка ${Math.round(Math.max(0.04, G.BAL.marketFee - 0.04 * lvl) * 100)}%`;
-      if (id === 'cellars' || id === 'torches') return `−${pct * lvl}%`;
-      return `+${pct * lvl}%`;
+      const v = G.UPGRADES[id].pct * lvl;
+      return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '%';
     },
     toggleUps() {
       if ($('#ups').classList.contains('show')) { this.closeUps(); return; }
@@ -489,7 +488,7 @@
     closeUps() { $('#ups').classList.remove('show'); },
     placeUps() {
       const btn = $('#btn-ups').getBoundingClientRect(), box = $('#ups');
-      const w = Math.min(400, window.innerWidth - 20);
+      const w = Math.min(420, window.innerWidth - 20);
       box.style.width = w + 'px';
       box.style.left = Math.max(10, Math.min(window.innerWidth - w - 10, btn.right - w)) + 'px';
       box.style.bottom = (window.innerHeight - btn.top + 12) + 'px';
@@ -500,14 +499,16 @@
       const rows = Object.keys(G.UPGRADES).map((id) => {
         const d = G.UPGRADES[id], lvl = g.up(id), max = lvl >= d.max;
         const cost = max ? null : g.upCost(id), ok = !max && g.canAfford(cost);
+        // каждая карточка — четыре строки друг за другом, одинаковой высоты
         return `<div class="up-row ${max ? 'max' : ''}">
           <img class="up-ic" src="${G.ICON_URL[d.icon]}" alt="">
           <div class="up-main">
-            <div class="up-name">${d.name} <span class="up-lvl">${lvl}/${d.max}</span></div>
-            <div class="up-desc">${d.desc}${lvl ? ` · сейчас ${this.upEffect(id, lvl)}` : ''}</div>
-            ${max ? '<div class="up-desc">Улучшено до предела</div>' : `<div class="up-cost">${this.costHtml(cost, true)}</div>`}
+            <div class="up-name"><span class="up-title">${d.name}</span><span class="up-lvl">${lvl}/${d.max}</span></div>
+            <div class="up-line">${this.upEffect(id, 1)} ${d.desc}</div>
+            <div class="up-line dim">Сейчас: ${lvl ? this.upEffect(id, lvl) : 'нет'}</div>
+            <div class="up-cost">${max ? '<span class="dim">Улучшено до предела</span>' : this.costHtml(cost, true)}</div>
           </div>
-          ${max ? '' : `<button class="btn small up-buy ${ok ? 'primary' : ''}" data-id="${id}" ${ok ? '' : 'disabled'}>Улучшить</button>`}
+          ${max ? '<span class="up-buy up-max">Макс.</span>' : `<button class="btn small up-buy ${ok ? 'primary' : ''}" data-id="${id}" ${ok ? '' : 'disabled'}>Улучшить</button>`}
         </div>`;
       }).join('');
       const html = `<div class="up-head"><div><b>Улучшения города</b><div class="dim">Действуют до конца острова</div></div><button class="btn icon-only small up-x" aria-label="Закрыть">×</button></div>${rows}`;
@@ -524,7 +525,7 @@
       const id = t.dataset.id;
       if (!id) return;
       const r = G.Game.buyUp(id);
-      if (r.ok) { G.Audio.coin(); this.toast(`${G.UPGRADES[id].name}: ${G.roman(G.Game.up(id))} · ${this.upEffect(id, G.Game.up(id))}`); }
+      if (r.ok) { G.Audio.coin(); this.toast(`${G.UPGRADES[id].name}: уровень ${G.Game.up(id)} · ${this.upEffect(id, G.Game.up(id))} ${G.UPGRADES[id].desc}`); }
       else { G.Audio.error(); this.toast(r.reason, 'bad'); }
       this.renderUps();
     },

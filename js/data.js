@@ -94,16 +94,16 @@
   // Улучшения города (выпадающее окно у кнопки «Разведка»): действуют до конца острова.
   // cost — цена первого уровня, каждый следующий дороже в grow раз
   G.UPGRADES = {
-    axes: { name: 'Острые топоры', icon: 'ic_wood', max: 5, cost: { wood: 30, stone: 20 }, grow: 1.9, desc: '+20% к добыче дерева' },
-    picks: { name: 'Стальные кирки', icon: 'ic_stone', max: 5, cost: { wood: 30, stone: 30 }, grow: 1.9, desc: '+20% к добыче камня' },
-    nets: { name: 'Рыбацкие сети', icon: 'ic_food', max: 5, cost: { wood: 40, food: 20 }, grow: 1.9, desc: '+20% к добыче еды' },
-    sieve: { name: 'Промывочные лотки', icon: 'ic_gold', max: 5, cost: { stone: 40, gold: 10 }, grow: 1.9, desc: '+20% к добыче золота' },
-    carts: { name: 'Тележки', icon: 'ic_planks', max: 5, cost: { stone: 30, planks: 15 }, grow: 1.9, desc: '+15% к скорости мастерских' },
-    pavement: { name: 'Мощёные дороги', icon: 'ic_road', max: 4, cost: { stone: 50, blocks: 10 }, grow: 2, desc: '+10% к бонусу дорог' },
-    cellars: { name: 'Погреба', icon: 'ic_house', max: 4, cost: { wood: 60, stone: 40, planks: 10 }, grow: 2, desc: 'Жители едят на 10% меньше' },
-    lighthouse: { name: 'Маяк', icon: 'ic_ship', max: 4, cost: { planks: 20, blocks: 15 }, grow: 2, desc: 'Жители приплывают на 15% быстрее' },
-    torches: { name: 'Факелы', icon: 'ic_torch', max: 4, cost: { wood: 40, food: 30 }, grow: 2, desc: 'Опасность в катакомбах ниже на 10%' },
-    fair: { name: 'Ярмарка', icon: 'market', max: 4, cost: { gold: 30, planks: 20 }, grow: 2, desc: 'Рынок берёт на 4% меньше' },
+    axes: { name: 'Острые топоры', icon: 'ic_wood', max: 5, cost: { wood: 30, stone: 20 }, grow: 1.9, pct: 20, desc: 'к добыче дерева' },
+    picks: { name: 'Стальные кирки', icon: 'ic_stone', max: 5, cost: { wood: 30, stone: 30 }, grow: 1.9, pct: 20, desc: 'к добыче камня' },
+    nets: { name: 'Рыбацкие сети', icon: 'ic_food', max: 5, cost: { wood: 40, food: 20 }, grow: 1.9, pct: 20, desc: 'к добыче еды' },
+    sieve: { name: 'Промывочные лотки', icon: 'ic_gold', max: 5, cost: { stone: 40, gold: 10 }, grow: 1.9, pct: 20, desc: 'к добыче золота' },
+    carts: { name: 'Тележки', icon: 'ic_planks', max: 5, cost: { stone: 30, planks: 15 }, grow: 1.9, pct: 15, desc: 'к скорости мастерских' },
+    pavement: { name: 'Мощёные дороги', icon: 'ic_road', max: 4, cost: { stone: 50, blocks: 10 }, grow: 2, pct: 10, desc: 'к бонусу дорог' },
+    cellars: { name: 'Погреба', icon: 'ic_house', max: 4, cost: { wood: 60, stone: 40, planks: 10 }, grow: 2, pct: -10, desc: 'к еде на жителя' },
+    lighthouse: { name: 'Маяк', icon: 'ic_ship', max: 4, cost: { planks: 20, blocks: 15 }, grow: 2, pct: 15, desc: 'к скорости прибытия' },
+    torches: { name: 'Факелы', icon: 'ic_torch', max: 4, cost: { wood: 40, food: 30 }, grow: 2, pct: -10, desc: 'к опасности катакомб' },
+    fair: { name: 'Ярмарка', icon: 'market', max: 4, cost: { gold: 30, planks: 20 }, grow: 2, pct: -4, desc: 'к комиссии рынка' },
   };
 
   // Баланс
