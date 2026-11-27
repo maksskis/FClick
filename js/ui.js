@@ -404,7 +404,8 @@
         if (!d) continue;
         const btn = this.toolBtns[t.id], locked = (d.lvl || 1) > g.s.hallLvl;
         btn.classList.toggle('poor', !g.canAfford(g.costOf(t.id)));
-        const done = d.unique && g.countOf(t.id) > 0;
+        // второй аргумент toggle — строго true/false, иначе класс переключается каждый тик (мигание)
+        const done = !!d.unique && g.countOf(t.id) > 0;
         btn.classList.toggle('locked', locked || done);
         btn.querySelector('.req').textContent = locked ? G.roman(d.lvl) : done ? '✓' : '';
       }
