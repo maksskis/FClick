@@ -136,6 +136,25 @@
     '................',
   ];
 
+  S.forge = [
+    '................',
+    '................',
+    '..kk............',
+    '..kdk...........',
+    '..kdkkkkkkk.....',
+    '.kgggggggggk....',
+    'kgggggggggggk...',
+    'kkkkkkkkkkkkkk..',
+    '.kwwwwwwwwwk....',
+    '.kwkkkkwwwwk....',
+    '.kwkookwkkwk....',
+    '.kwkoykwkDwkkkkk',
+    '.kwkkkkwkDwkkggk',
+    '.kWWWWWWkDWk.kk.',
+    '.kkkkkkkkkkk.kk.',
+    '................',
+  ];
+
   S.market = [
     '................',
     '................',
@@ -623,6 +642,16 @@
     '.kbbbbkb',
     '..kkk..k',
     '........',
+  ];
+  S.ic_tools = [
+    '.kkkkkk.',
+    'ktssssSk',
+    '.kk.bkk.',
+    '....bk..',
+    '...bk...',
+    '..bk....',
+    '.bk.....',
+    '.k......',
   ];
   S.ic_torch = [
     '...o....',

@@ -106,7 +106,7 @@
     freshState() {
       return {
         v: SAVE_V, seed: 0, phase: 'play', nextSeed: 0,
-        res: { wood: 0, stone: 0, gold: 0, food: 0, planks: 0, blocks: 0, meals: 0, smoked: 0, ingots: 0 },
+        res: { wood: 0, stone: 0, gold: 0, food: 0, planks: 0, blocks: 0, meals: 0, smoked: 0, ingots: 0, tools: 0 },
         pop: B.startPop, revealed: [], progress: [], bld: [], roads: [], nodeW: [],
         pick: 0, target: -1, colonized: false,
         hallLvl: 1, queue: [], exp: [], caveDepth: {}, autoT: 0,
@@ -129,7 +129,7 @@
       this.w = G.generateWorld(seed);
       const w = this.w;
       const stock = 1 + this.skill('stock');
-      s.res = { wood: 0, stone: 0, gold: 0, food: 0, planks: 0, blocks: 0, meals: 0, smoked: 0, ingots: 0 };
+      s.res = { wood: 0, stone: 0, gold: 0, food: 0, planks: 0, blocks: 0, meals: 0, smoked: 0, ingots: 0, tools: 0 };
       for (const r in B.startRes) s.res[r] = B.startRes[r] * stock;
       s.pop = B.startPop + this.skill('pioneers');
       s.revealed = w.regions.map((r) => r.id === w.startRegion);
@@ -345,15 +345,17 @@
 
       // жители едят; если еды не хватает — голод, все работают вдвое медленнее
       let eat = s.pop * this.foodPerResident() * dt;
-      if (s.res.smoked > 0 && eat > 0) {
-        const fish = Math.min(s.res.smoked, eat / 3);
+      // после колонизации последние 100 рыбы и обедов — запас для корабля, их не едят
+      const keep = this.shipKeep();
+      if (s.res.smoked > keep && eat > 0) {
+        const fish = Math.min(s.res.smoked - keep, eat / 3);
         s.res.smoked -= fish;
         eat -= fish * 3;
-        this.flow('smoked', 'Жители едят', -fish, s.pop);
+        this.flow('smoked', G.L('Жители едят', 'Settlers eat'), -fish, s.pop);
       }
       const wasHungry = this.hungry;
       this.hungry = eat > 1e-9 && s.res.food < eat;
-      if (eat > 0) this.flow('food', 'Жители едят', -Math.min(eat, s.res.food), s.pop);
+      if (eat > 0) this.flow('food', G.L('Жители едят', 'Settlers eat'), -Math.min(eat, s.res.food), s.pop);
       s.res.food = Math.max(0, s.res.food - eat);
       if (this.hungry && !wasHungry) G.emit('hunger', true);
       if (!this.hungry && wasHungry) G.emit('hunger', false);
@@ -361,7 +363,7 @@
       // обеды: если хватает — все рабочие сыты
       const need = this.workers * B.mealPerWorker * dt;
       this.fedNow = false;
-      if (this.workers > 0 && s.res.meals >= need) { s.res.meals -= need; this.fedNow = true; this.flow('meals', 'Рабочие едят', -need, this.workers); }
+      if (this.workers > 0 && s.res.meals - keep >= need) { s.res.meals -= need; this.fedNow = true; this.flow('meals', G.L('Рабочие едят', 'Workers eat'), -need, this.workers); }
       const kf = 1 - Math.exp(-dt / 4);
       this.fed += ((this.fedNow ? 1 : 0) - this.fed) * kf;
 
@@ -399,8 +401,8 @@
           const get = give * this.tradeRate(mk.from, mk.to);
           s.res[mk.from] -= give;
           s.res[mk.to] += get;
-          this.flow(mk.from, 'Рынок', -give, 1);
-          this.flow(mk.to, 'Рынок', get, 1);
+          this.flow(mk.from, G.L('Рынок', 'Market'), -give, 1);
+          this.flow(mk.to, G.L('Рынок', 'Market'), get, 1);
         }
       }
       // очередь прибывающих жителей: по одному
@@ -517,7 +519,7 @@
         this.releasePerson({ kind: 'node', k });
         return { ok: true, on: false };
       }
-      if (this.idle <= 0) return { ok: false, reason: 'Нет свободных жителей' };
+      if (this.idle <= 0) return { ok: false, reason: G.L('Нет свободных жителей', 'No free settlers') };
       this.nodeW[k] = 1;
       this.recalc();
       this.assignPerson({ kind: 'node', k });
@@ -533,7 +535,7 @@
         this.releasePerson({ kind: 'bld', i });
         return { ok: true, on: false };
       }
-      if (this.idle <= 0) return { ok: false, reason: 'Нет свободных жителей' };
+      if (this.idle <= 0) return { ok: false, reason: G.L('Нет свободных жителей', 'No free settlers') };
       b.w = 1;
       this.recalc();
       this.assignPerson({ kind: 'bld', i });
@@ -542,8 +544,8 @@
 
     callResident() {
       const cost = this.callCost();
-      if (this.s.pop + this.s.queue.length >= this.cap) return { ok: false, reason: 'Нет свободных мест — постройте дом и проведите к нему дорогу' };
-      if (this.s.res.food < cost) return { ok: false, reason: 'Не хватает еды: нужно ' + cost };
+      if (this.s.pop + this.s.queue.length >= this.cap) return { ok: false, reason: G.L('Нет свободных мест — постройте дом и проведите к нему дорогу', 'No free places: build a house and lead a road to it') };
+      if (this.s.res.food < cost) return { ok: false, reason: G.L('Не хватает еды: нужно ', 'Not enough food: need ') + cost };
       this.pay({ food: cost });
       this.s.queue.push({ t: this.arrivalTime() });
       this.s.stats.called++;
@@ -552,7 +554,7 @@
 
     buyPick() {
       const c = this.pickCost();
-      if (this.s.res.gold < c) return { ok: false, reason: 'Не хватает золота: нужно ' + c };
+      if (this.s.res.gold < c) return { ok: false, reason: G.L('Не хватает золота: нужно ', 'Not enough gold: need ') + c };
       this.pay({ gold: c });
       this.s.pick++;
       return { ok: true };
@@ -566,9 +568,9 @@
     },
     buyUp(id) {
       const d = G.UPGRADES[id];
-      if (this.up(id) >= d.max) return { ok: false, reason: 'Улучшено до предела' };
+      if (this.up(id) >= d.max) return { ok: false, reason: G.L('Улучшено до предела', 'Fully upgraded') };
       const cost = this.upCost(id);
-      if (!this.canAfford(cost)) return { ok: false, reason: 'Не хватает: ' + this.missing(cost) };
+      if (!this.canAfford(cost)) return { ok: false, reason: G.L('Не хватает: ', 'Missing: ') + this.missing(cost) };
       this.pay(cost);
       this.s.up[id] = this.up(id) + 1;
       this.recalc();
@@ -583,9 +585,9 @@
     // ---------- главное здание
     upgradeHall() {
       const s = this.s, next = G.HALL[s.hallLvl];
-      if (!next) return { ok: false, reason: 'Главное здание уже на высшем уровне' };
+      if (!next) return { ok: false, reason: G.L('Главное здание уже на высшем уровне', 'The main building is at its top level') };
       const cost = this.costOfHall();
-      if (!this.canAfford(cost)) return { ok: false, reason: 'Не хватает: ' + this.missing(cost) };
+      if (!this.canAfford(cost)) return { ok: false, reason: G.L('Не хватает: ', 'Missing: ') + this.missing(cost) };
       this.pay(cost);
       s.hallLvl++;
       this.recalc();
@@ -609,9 +611,9 @@
     caveTime(k) { return 40 + 15 * this.caveDepth(k); },
     expeditionAt(k) { return this.s.exp.find((e) => e.k === k); },
     sendExpedition(k) {
-      if (this.caveGone(k)) return { ok: false, reason: 'Катакомбы обрушились' };
-      if (this.expeditionAt(k)) return { ok: false, reason: 'Житель уже внутри' };
-      if (this.idle <= 0) return { ok: false, reason: 'Нет свободных жителей' };
+      if (this.caveGone(k)) return { ok: false, reason: G.L('Катакомбы обрушились', 'The catacombs have collapsed') };
+      if (this.expeditionAt(k)) return { ok: false, reason: G.L('Житель уже внутри', 'A settler is already inside') };
+      if (this.idle <= 0) return { ok: false, reason: G.L('Нет свободных жителей', 'No free settlers') };
       const dur = this.caveTime(k), d = this.caveDepth(k);
       // опасность у каждого похода своя и заранее неизвестна
       const risk = Math.min(0.75, 0.08 + Math.random() * 0.42 + 0.05 * d) * (1 - 0.1 * this.up('torches')) * (1 - 0.08 * this.skill('spelunk'));
@@ -667,11 +669,11 @@
     marketOpen() { return this.markets().some((m) => m.b.on); },
     trade(from, to, give) {
       give = Math.floor(give);
-      if (from === to) return { ok: false, reason: 'Выберите разные ресурсы' };
-      if (!this.marketOpen()) return { ok: false, reason: 'Нет рынка с дорогой к главному зданию' };
-      if (give <= 0 || this.s.res[from] < give) return { ok: false, reason: 'Не хватает: ' + G.RES[from].name.toLowerCase() };
+      if (from === to) return { ok: false, reason: G.L('Выберите разные ресурсы', 'Pick two different resources') };
+      if (!this.marketOpen()) return { ok: false, reason: G.L('Нет рынка с дорогой к главному зданию', 'No market with a road to the main building') };
+      if (give <= 0 || this.s.res[from] < give) return { ok: false, reason: G.L('Не хватает: ', 'Missing: ') + G.RES[from].name.toLowerCase() };
       const get = Math.floor(give * this.tradeRate(from, to));
-      if (get < 1) return { ok: false, reason: 'Слишком мало для обмена' };
+      if (get < 1) return { ok: false, reason: G.L('Слишком мало для обмена', 'Too little to trade') };
       this.pay({ [from]: give });
       this.s.res[to] += get;
       return { ok: true, give, get };
@@ -744,26 +746,26 @@
 
     canBuild(type, i) {
       const w = this.w;
-      if (!this.isRevealedTile(i)) return { ok: false, reason: 'Сначала разведайте эту область' };
+      if (!this.isRevealedTile(i)) return { ok: false, reason: G.L('Сначала разведайте эту область', 'Scout this area first') };
       const terr = G.TERRAIN[w.tiles[i]];
-      if (!terr.build) return { ok: false, reason: 'Здесь нельзя строить: ' + terr.name.toLowerCase() };
-      if (w.nodeAt[i] >= 0) return { ok: false, reason: this.caveGone(w.nodeAt[i]) ? 'Здесь развалины' : 'Здесь ресурс' };
-      if (this.isBldTile(i)) return { ok: false, reason: 'Место занято' };
-      if (this.roads[i]) return { ok: false, reason: type === 'road' ? 'Здесь уже дорога' : 'Здесь дорога — сначала снесите её' };
-      if (G.BUILDINGS[type].water && !this.nearWater(i)) return { ok: false, reason: 'Нужно ставить у воды' };
+      if (!terr.build) return { ok: false, reason: G.L('Здесь нельзя строить: ', 'Cannot build here: ') + terr.name.toLowerCase() };
+      if (w.nodeAt[i] >= 0) return { ok: false, reason: this.caveGone(w.nodeAt[i]) ? G.L('Здесь развалины', 'Ruins here') : G.L('Здесь ресурс', 'A resource is here') };
+      if (this.isBldTile(i)) return { ok: false, reason: G.L('Место занято', 'The place is taken') };
+      if (this.roads[i]) return { ok: false, reason: type === 'road' ? G.L('Здесь уже дорога', 'There is a road here already') : G.L('Здесь дорога — сначала снесите её', 'A road is here: demolish it first') };
+      if (G.BUILDINGS[type].water && !this.nearWater(i)) return { ok: false, reason: G.L('Нужно ставить у воды', 'Must be placed by the water') };
       const need = G.BUILDINGS[type].lvl || 1;
-      if (need > this.s.hallLvl) return { ok: false, reason: `Нужно главное здание ${G.roman(need)}: ${G.HALL[need - 1].name}` };
+      if (need > this.s.hallLvl) return { ok: false, reason: G.L(`Нужно главное здание ${G.roman(need)}: ${G.HALL[need - 1].name}`, `Needs main building ${G.roman(need)}: ${G.HALL[need - 1].name}`) };
       if (G.BUILDINGS[type].near && this.freeNodeFor(type, i) < 0) {
         const def = G.BUILDINGS[type];
         if (this.nearOk(type, i)) {
-          const gen = def.near.map((t) => G.NODES[t].gen).join(' или ');
-          return { ok: false, reason: `У ${gen} рядом уже есть ${def.name.toLowerCase()} — нужен другой` };
+          const gen = def.near.map((t) => G.NODES[t].gen).join(G.L(' или ', ' or '));
+          return { ok: false, reason: G.L(`У ${gen} рядом уже есть ${def.name.toLowerCase()} — нужен другой`, `That ${gen} already has a ${def.name.toLowerCase()}: find another one`) };
         }
-        const need = def.near.map((t) => G.NODES[t].name.toLowerCase()).join(' или ');
-        return { ok: false, reason: 'Нужно рядом (2 клетки): ' + need };
+        const need = def.near.map((t) => G.NODES[t].name.toLowerCase()).join(G.L(' или ', ' or '));
+        return { ok: false, reason: G.L('Нужно рядом (2 клетки): ', 'Needs nearby (2 tiles): ') + need };
       }
       const cost = this.costOf(type);
-      if (!this.canAfford(cost)) return { ok: false, reason: 'Не хватает: ' + this.missing(cost), cost: true };
+      if (!this.canAfford(cost)) return { ok: false, reason: G.L('Не хватает: ', 'Missing: ') + this.missing(cost), cost: true };
       return { ok: true };
     },
 
@@ -834,9 +836,9 @@
 
     buildRoad(pave) {
       const cost = this.roadCost(pave.length);
-      if (!pave.length) return { ok: false, reason: 'Дорога здесь уже есть' };
-      if (!this.canAfford(cost)) return { ok: false, reason: 'Не хватает: ' + this.missing(cost) };
-      for (const i of pave) if (!this.roadPassable(i) || this.roads[i]) return { ok: false, reason: 'Путь изменился — проложите заново' };
+      if (!pave.length) return { ok: false, reason: G.L('Дорога здесь уже есть', 'The road is already here') };
+      if (!this.canAfford(cost)) return { ok: false, reason: G.L('Не хватает: ', 'Missing: ') + this.missing(cost) };
+      for (const i of pave) if (!this.roadPassable(i) || this.roads[i]) return { ok: false, reason: G.L('Путь изменился — проложите заново', 'The path changed: lay it again') };
       this.pay(cost);
       for (const i of pave) this.roads[i] = 1;
       this.s.stats.built += pave.length;
@@ -854,10 +856,10 @@
         return { ok: true };
       }
       const b = this.bldAtTile(i);
-      if (!b) return { ok: false, reason: 'Здесь нечего сносить' };
-      if (b.t === 'hall') return { ok: false, reason: 'Главное здание снести нельзя' };
+      if (!b) return { ok: false, reason: G.L('Здесь нечего сносить', 'Nothing to demolish here') };
+      if (b.t === 'hall') return { ok: false, reason: G.L('Главное здание снести нельзя', 'The main building cannot be demolished') };
       const cap = b.on ? this.capOf(b.t) : 0;
-      if (cap && this.cap - cap < this.s.pop) return { ok: false, reason: 'Здесь живут жители — им некуда уйти' };
+      if (cap && this.cap - cap < this.s.pop) return { ok: false, reason: G.L('Здесь живут жители — им некуда уйти', 'Settlers live here and have nowhere to go') };
       if (b.w) this.releasePerson({ kind: 'bld', i });
       this.bldAt.delete(i);
       const cost = this.costOf(b.t);
@@ -870,6 +872,7 @@
     // ---------- престиж
     startVoyage() {
       const s = this.s;
+      if (!this.voyageCheck().ok) return { ok: false };
       const gain = this.prestigeGain();
       s.prestige.points += gain;
       s.prestige.earned += gain;
@@ -877,7 +880,7 @@
       s.phase = 'voyage';
       s.nextSeed = this.randomSeed();
       this.save();
-      return gain;
+      return { ok: true, gain };
     },
 
     skillState(id) {
@@ -893,49 +896,62 @@
     skillNow(id) {
       const l = this.skill(id), pct = (v) => Math.round(v * 100) + '%';
       switch (id) {
-        case 'start': return '+1 к силе клика';
-        case 'click': return `сила клика ${this.clickPower()}`;
-        case 'crit': return `шанс крита ${pct(this.critChance())}`;
-        case 'temper': return `крит ×${this.critMult()}`;
-        case 'tireless': return `автоклик ${this.autoRate()} в секунду`;
-        case 'prod': return `+${10 * l}% ко всей добыче`;
-        case 'lumber': return `+${25 * l}% к добыче дерева`;
-        case 'quarry': return `+${25 * l}% к добыче камня`;
-        case 'prospector': return `+${25 * l}% к добыче золота`;
-        case 'fishing': return `+${25 * l}% к добыче еды`;
-        case 'masters': return `мастерские быстрее на ${20 * l}%`;
-        case 'settle': return `житель дешевле на ${8 * l}% (сейчас ${this.callCost()} еды)`;
-        case 'spacious': return `дом — ${this.capOf('house')} мест, усадьба — ${this.capOf('manor')}`;
-        case 'carpenter': return `постройки дешевле на ${8 * l}% (дом: ${Object.entries(this.costOf('house')).map(([r, v]) => v + ' ' + G.RES[r].name.toLowerCase()).join(', ')})`;
-        case 'roads': return `у дорог добыча +${pct(this.roadBonus())}`;
-        case 'pioneers': return `+${l} к жителям и местам на старте`;
-        case 'explore': return `разведка дешевле на ${8 * l}%`;
-        case 'stock': return `стартовые ресурсы ×${1 + l}`;
-        case 'wind': return `+${l} открытых областей на старте`;
-        case 'sight': return 'ресурсы видны сквозь туман';
-        case 'legacy': return `+${10 * l}% очков престижа`;
-        case 'finds': return `+${5 * l} дерева, камня и еды за каждую область`;
-        case 'spelunk': return `опасность −${8 * l}%, добыча +${15 * l}%`;
-        case 'trade': return `комиссия рынка ${Math.round(this.marketFee() * 100)}%`;
-        case 'cook': return `сытые рабочие +${Math.round((B.fedBonus + 0.1 * l) * 100)}%`;
-        case 'thrift': return `житель ест ${(this.foodPerResident() * 60).toFixed(1)} еды в минуту`;
-        case 'found': return 'остров начинается с Хижины';
-        case 'pavers': return `дорога — ${this.costOf('road').stone} камень за клетку`;
-        case 'boats': return `житель плывёт ${Math.round(this.arrivalTime())} с`;
+        case 'start': return G.L('+1 к силе клика', '+1 click power');
+        case 'click': return G.L(`сила клика ${this.clickPower()}`, `click power ${this.clickPower()}`);
+        case 'crit': return G.L(`шанс крита ${pct(this.critChance())}`, `crit chance ${pct(this.critChance())}`);
+        case 'temper': return G.L(`крит ×${this.critMult()}`, `crit ×${this.critMult()}`);
+        case 'tireless': return G.L(`автоклик ${this.autoRate()} в секунду`, `${this.autoRate()} auto-clicks per second`);
+        case 'prod': return G.L(`+${10 * l}% ко всей добыче`, `+${10 * l}% to all gathering`);
+        case 'lumber': return G.L(`+${25 * l}% к добыче дерева`, `+${25 * l}% to wood gathering`);
+        case 'quarry': return G.L(`+${25 * l}% к добыче камня`, `+${25 * l}% to stone gathering`);
+        case 'prospector': return G.L(`+${25 * l}% к добыче золота`, `+${25 * l}% to gold gathering`);
+        case 'fishing': return G.L(`+${25 * l}% к добыче еды`, `+${25 * l}% to food gathering`);
+        case 'masters': return G.L(`мастерские быстрее на ${20 * l}%`, `workshops ${20 * l}% faster`);
+        case 'settle': return G.L(`житель дешевле на ${8 * l}% (сейчас ${this.callCost()} еды)`, `settlers ${8 * l}% cheaper (now ${this.callCost()} food)`);
+        case 'spacious': return G.L(`дом — ${this.capOf('house')} мест, усадьба — ${this.capOf('manor')}`, `house: ${this.capOf('house')} places, manor: ${this.capOf('manor')}`);
+        case 'carpenter': {
+          const house = Object.entries(this.costOf('house')).map(([r, v]) => v + ' ' + G.RES[r].name.toLowerCase()).join(', ');
+          return G.L(`постройки дешевле на ${8 * l}% (дом: ${house})`, `buildings ${8 * l}% cheaper (house: ${house})`);
+        }
+        case 'roads': return G.L(`у дорог добыча +${pct(this.roadBonus())}`, `gathering by roads +${pct(this.roadBonus())}`);
+        case 'pioneers': return G.L(`+${l} к жителям и местам на старте`, `+${l} settlers and places at the start`);
+        case 'explore': return G.L(`разведка дешевле на ${8 * l}%`, `scouting ${8 * l}% cheaper`);
+        case 'stock': return G.L(`стартовые ресурсы ×${1 + l}`, `starting resources ×${1 + l}`);
+        case 'wind': return G.L(`+${l} открытых областей на старте`, `+${l} open areas at the start`);
+        case 'sight': return G.L('ресурсы видны сквозь туман', 'resources show through the fog');
+        case 'legacy': return G.L(`+${10 * l}% очков престижа`, `+${10 * l}% prestige points`);
+        case 'finds': return G.L(`+${5 * l} дерева, камня и еды за каждую область`, `+${5 * l} wood, stone and food per area`);
+        case 'spelunk': return G.L(`опасность −${8 * l}%, добыча +${15 * l}%`, `danger −${8 * l}%, loot +${15 * l}%`);
+        case 'trade': return G.L(`комиссия рынка ${Math.round(this.marketFee() * 100)}%`, `market fee ${Math.round(this.marketFee() * 100)}%`);
+        case 'cook': return G.L(`сытые рабочие +${Math.round((B.fedBonus + 0.1 * l) * 100)}%`, `fed workers +${Math.round((B.fedBonus + 0.1 * l) * 100)}%`);
+        case 'thrift': return G.L(`житель ест ${(this.foodPerResident() * 60).toFixed(1)} еды в минуту`, `a settler eats ${(this.foodPerResident() * 60).toFixed(1)} food per minute`);
+        case 'found': return G.L('остров начинается с Хижины', 'the island starts with the hut');
+        case 'pavers': return G.L(`дорога — ${this.costOf('road').stone} камень за клетку`, `road: ${this.costOf('road').stone} stone per tile`);
+        case 'boats': return G.L(`житель плывёт ${Math.round(this.arrivalTime())} с`, `a settler sails for ${Math.round(this.arrivalTime())} s`);
         default: return '';
       }
+    },
+
+    // запас для корабля: после колонизации столько рыбы и обедов не едят
+    shipKeep() { return this.s.colonized && this.s.phase === 'play' ? B.voyageNeed : 0; },
+
+    // отплыть можно, когда весь остров открыт и есть по 100 каждого ресурса
+    voyageCheck() {
+      const need = B.voyageNeed;
+      const missing = G.RES_ORDER.filter((r) => (this.s.res[r] || 0) < need);
+      return { ok: !!this.s.colonized && !missing.length, colonized: !!this.s.colonized, missing, need };
     },
 
     // престиж тратится только когда остров колонизирован (или уже в путешествии)
     canSpendSkills() { return this.s.phase === 'voyage' || !!this.s.colonized; },
 
     buySkill(id) {
-      if (!this.canSpendSkills()) return { ok: false, reason: 'Навыки изучаются после колонизации острова — откройте все области' };
+      if (!this.canSpendSkills()) return { ok: false, reason: G.L('Навыки изучаются после колонизации острова — откройте все области', 'Skills are learned after the island is colonized: reveal every area') };
       const st = this.skillState(id);
       if (st !== 'available') return { ok: false };
       const cost = G.skillCost(id, this.skill(id));
       const p = this.s.prestige;
-      if (p.points < cost) return { ok: false, reason: 'Не хватает очков престижа' };
+      if (p.points < cost) return { ok: false, reason: G.L('Не хватает очков престижа', 'Not enough prestige points') };
       p.points -= cost;
       p.skills[id] = (p.skills[id] || 0) + 1;
       this.recalc();

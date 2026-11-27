@@ -18,7 +18,7 @@
     { name: 'Земля', build: true },
   ];
 
-  G.RES_ORDER = ['wood', 'stone', 'gold', 'food', 'planks', 'blocks', 'meals', 'smoked', 'ingots'];
+  G.RES_ORDER = ['wood', 'stone', 'gold', 'food', 'planks', 'blocks', 'meals', 'smoked', 'ingots', 'tools'];
   G.RES = {
     wood: { name: 'Дерево', raw: true, desc: 'Добывают жители в рощах. Нужно почти для всех построек.' },
     stone: { name: 'Камень', raw: true, desc: 'Добывают у каменных глыб. Дороги и фундаменты.' },
@@ -29,6 +29,7 @@
     meals: { name: 'Обеды', desc: 'Готовит кухня. Сытые рабочие трудятся на 50% быстрее.' },
     smoked: { name: 'Копчёная рыба', desc: 'Коптильня делает её из еды у рыбного места. Жители едят её первой: одна рыба заменяет 3 еды. Дорогой товар на рынке.' },
     ingots: { name: 'Слитки', desc: 'Шахта переплавляет золото в слитки.' },
+    tools: { name: 'Инструменты', desc: 'Кузница выковывает их из досок и слитков. Нужны для Ратуши, Цитадели, Башни и Обелиска.' },
   };
 
   // Ресурсные точки (спрятаны в тумане)
@@ -46,13 +47,13 @@
     { name: 'Палатка', cap: 3 },
     { name: 'Хижина', cap: 5, cost: { wood: 20, stone: 10 } },
     { name: 'Дом старосты', cap: 8, cost: { wood: 200, stone: 120, planks: 20 } },
-    { name: 'Ратуша', cap: 12, cost: { wood: 1500, stone: 1000, planks: 200, blocks: 150 } },
-    { name: 'Цитадель', cap: 18, cost: { planks: 2000, blocks: 1500, ingots: 150, gold: 400 } },
+    { name: 'Ратуша', cap: 12, cost: { wood: 1500, stone: 1000, planks: 200, tools: 20 } },
+    { name: 'Цитадель', cap: 18, cost: { planks: 2000, blocks: 1500, ingots: 150, tools: 100 } },
   ];
   G.roman = (n) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][n] || String(n);
 
   // Здания. near — рядом (в радиусе 2 клеток) должна быть точка одного из типов
-  G.BUILD_ORDER = ['road', 'house', 'sawmill', 'mason', 'kitchen', 'smokehouse', 'mine', 'market', 'manor', 'tower', 'obelisk'];
+  G.BUILD_ORDER = ['road', 'house', 'sawmill', 'mason', 'kitchen', 'smokehouse', 'mine', 'forge', 'market', 'manor', 'tower', 'obelisk'];
   G.BUILDINGS = {
     hall: { name: 'Главное здание', desc: 'Отсюда всё начинается. Улучшайте его кнопкой слева внизу. Дороги ведут от него к постройкам.' },
     road: { name: 'Дорога', lvl: 1, cost: { stone: 2 }, desc: 'Протяните или кликните начало и конец — дорога проложится по кратчайшему пути. Без дороги к главному зданию постройки не работают, а ресурсы рядом с ней добываются быстрее.' },
@@ -82,17 +83,22 @@
       input: { gold: 2 }, output: { ingots: 1 }, time: 4,
       desc: 'Переплавляет золото в слитки. Ставится рядом с золотой жилой.',
     },
+    forge: {
+      name: 'Кузница', lvl: 3, cost: { stone: 40, blocks: 10, ingots: 3 }, worker: true,
+      input: { planks: 1, ingots: 1 }, output: { tools: 1 }, time: 5,
+      desc: 'Выковывает инструменты из досок и слитков. Ставится где угодно.',
+    },
     market: {
       name: 'Рынок', lvl: 2, cost: { wood: 40, stone: 20 }, water: true, worker: true,
       desc: 'Ставится у воды. Бартер ресурсов по курсу добычи. С торговцем может менять сам.',
     },
     manor: { name: 'Усадьба', lvl: 3, cost: { planks: 10, blocks: 8, meals: 5 }, cap: 5, desc: 'Большой каменный дом. Нужна дорога.' },
     tower: {
-      name: 'Башня разведки', lvl: 4, cost: { planks: 15, blocks: 15, ingots: 5 }, autoclick: 1,
+      name: 'Башня разведки', lvl: 4, cost: { planks: 15, blocks: 15, tools: 5 }, autoclick: 1,
       desc: 'Дозорные сами разведывают туман: +1 клик в секунду. Нужна дорога.',
     },
     obelisk: {
-      name: 'Обелиск', lvl: 5, cost: { blocks: 25, ingots: 10, gold: 20 }, prestige: 0.15,
+      name: 'Обелиск', lvl: 5, cost: { blocks: 25, tools: 10, gold: 20 }, prestige: 0.15,
       desc: 'Память о колонии: +15% очков престижа при отплытии. Нужна дорога.',
     },
   };
@@ -136,6 +142,7 @@
     pickBase: 8,
     pickGrowth: 2,
     refund: 0.5,
+    voyageNeed: 100, // чтобы отплыть: по 100 каждого ресурса
   };
 
   // Паутина навыков престижа. pos — координаты в «узлах» относительно центра

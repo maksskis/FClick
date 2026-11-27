@@ -219,15 +219,17 @@
       else if (c[T.HILL] > r.land * 0.35) kind = 'hill';
       else if (c[T.SAND] > r.land * 0.35 || r.water > r.land) kind = 'coast';
       const nouns = G.REGION_NOUNS[kind];
-      let name = '';
+      // уникальность проверяется по русскому имени при любом языке:
+      // так ГСЧ расходуется одинаково и остров из сохранения не меняется
+      let name = '', ni = 0, ai = 0;
       for (let t = 0; t < 40; t++) {
-        const [noun, g] = nouns[Math.floor(rnd() * nouns.length)];
-        const adj = G.REGION_ADJ[Math.floor(rnd() * G.REGION_ADJ.length)];
-        const a = adj[{ m: 0, f: 1, n: 2, p: 3 }[g]];
-        name = a + ' ' + noun.toLowerCase();
+        ni = Math.floor(rnd() * nouns.length); ai = Math.floor(rnd() * G.REGION_ADJ.length);
+        const [noun, g] = nouns[ni];
+        name = G.REGION_ADJ[ai][{ m: 0, f: 1, n: 2, p: 3 }[g]] + ' ' + noun.toLowerCase();
         if (!usedNames.has(name)) break;
       }
       usedNames.add(name);
+      if (G.lang === 'en' && G.REGION_NOUNS_EN) name = G.REGION_ADJ_EN[ai] + ' ' + G.REGION_NOUNS_EN[kind][ni];
       r.name = name;
       r.kind = kind;
     }

@@ -579,7 +579,7 @@
       } else if (tool === 'demolish') {
         const can = g.roads[i] || (g.bldAt.has(i) && g.bldAt.get(i).t !== 'hall');
         this.outline(ctx, x, y, can ? '#ee5a52' : 'rgba(238,90,82,0.35)');
-        if (can) this.label = { x, y, parts: [{ text: 'Снести', bad: true }] };
+        if (can) this.label = { x, y, parts: [{ text: G.L('Снести', 'Demolish'), bad: true }] };
       } else if (def) {
         const chk = g.canBuild(tool, i);
         ctx.globalAlpha = 0.65;
@@ -627,17 +627,17 @@
       if (this.roadStart < 0) {
         const ok = g.roadEndOk(i);
         this.outline(ctx, h.x, h.y, ok ? '#f2f0ea' : 'rgba(238,90,82,0.6)');
-        this.label = { x: h.x, y: h.y, parts: [{ text: ok ? 'Откуда?' : 'Отсюда нельзя', bad: !ok }] };
+        this.label = { x: h.x, y: h.y, parts: [{ text: ok ? G.L('Откуда?', 'From where?') : G.L('Отсюда нельзя', 'Not from here'), bad: !ok }] };
         return;
       }
       if (!this.roadPreview) {
         this.outline(ctx, h.x, h.y, 'rgba(238,90,82,0.6)');
-        this.label = { x: h.x, y: h.y, parts: [{ text: 'Сюда не проложить', bad: true }] };
+        this.label = { x: h.x, y: h.y, parts: [{ text: G.L('Сюда не проложить', 'Cannot reach here'), bad: true }] };
         return;
       }
       this.outline(ctx, h.x, h.y, '#f2f0ea');
       const n = this.roadPreview.pave.length;
-      this.label = { x: h.x, y: h.y, parts: n ? [{ text: n + ' кл.' }].concat(this.costParts(g.roadCost(n))) : [{ text: 'Дорога уже есть' }] };
+      this.label = { x: h.x, y: h.y, parts: n ? [{ text: n + G.L(' кл.', ' tiles') }].concat(this.costParts(g.roadCost(n))) : [{ text: G.L('Дорога уже есть', 'The road is already here') }] };
     },
 
     // пунктир между мастерской и её ресурсом

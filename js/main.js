@@ -24,8 +24,8 @@
       const nodes = G.Game.w.regionNodes[rid].map((k) => G.Game.w.nodes[k].type);
       const found = [...new Set(nodes)].map((t) => G.NODES[t].name.toLowerCase());
       const ic = (n) => `<img class="ic" src="${G.ICON_URL[n]}">`;
-      const bonus = finds ? ` · находки: ${ic('ic_wood')}+${finds} ${ic('ic_stone')}+${finds} ${ic('ic_food')}+${finds}` : '';
-      G.UI.toast(`Открыта область «${reg.name}»${found.length ? ': ' + found.join(', ') : ''}${auto ? ' (дозорные)' : ''}${bonus}`);
+      const bonus = finds ? ` · ${G.L('находки', 'finds')}: ${ic('ic_wood')}+${finds} ${ic('ic_stone')}+${finds} ${ic('ic_food')}+${finds}` : '';
+      G.UI.toast(`${G.L('Открыта область', 'Area revealed:')} «${reg.name}»${found.length ? ': ' + found.join(', ') : ''}${auto ? G.L(' (дозорные)', ' (lookouts)') : ''}${bonus}`);
     });
     G.on('tile', (i) => R.redrawTile(i));
     G.on('roadsVisual', () => { if (R.worldC) R.redrawAll(); });
@@ -33,35 +33,47 @@
     G.on('arrived', (e) => {
       if (G.offline) return;
       G.Audio.coin();
-      G.UI.toast(`${ic('ic_person')} ${e && e.auto ? 'Новый житель пришёл сам' : 'Новый житель прибыл на остров'}`);
+      G.UI.toast(`${ic('ic_person')} ${e && e.auto ? G.L('Новый житель пришёл сам', 'A new settler came on their own') : G.L('Новый житель прибыл на остров', 'A new settler arrived on the island')}`);
     });
     let hungerToastAt = -1e9;
     G.on('hunger', (on) => {
       // не чаще раза в 30 секунд, даже если еда скачет около нуля
       if (!on || G.offline || performance.now() - hungerToastAt < 30000) return;
       hungerToastAt = performance.now();
-      G.UI.toast(`${ic('ic_food')} Еда кончилась: жители голодают и работают вдвое медленнее`, 'bad');
+      G.UI.toast(`${ic('ic_food')} ${G.L('Еда кончилась: жители голодают и работают вдвое медленнее', 'Out of food: settlers go hungry and work at half speed')}`, 'bad');
     });
     G.on('hallUp', (lvl) => {
       const g = G.Game, w = g.w, un = g.unlocksAt(lvl).map((t) => G.BUILDINGS[t].name.toLowerCase());
       G.Audio.reveal();
       for (const t of w.hallTiles) puff(t % w.W, (t / w.W) | 0);
-      G.UI.toast(`Главное здание: ${g.hallName()} ${G.roman(lvl)}${un.length ? '. Открыто: ' + un.join(', ') : ''}`);
+      G.UI.toast(`${G.L('Главное здание', 'Main building')}: ${g.hallName()} ${G.roman(lvl)}${un.length ? G.L('. Открыто: ', '. Unlocked: ') + un.join(', ') : ''}`);
     });
-    const WIN = [
+    const WIN = G.L([
       'Житель спустился по скользким ступеням и нашёл забытую кладовую.',
       'За обвалом в нише лежал истлевший мешок с добром.',
       'Под треснувшей плитой оказался тайник древних поселенцев.',
       'Узкий ход вывел к подземному складу. Факел догорал, но он успел.',
       'В темноте блеснуло что-то. Житель вернулся с полными руками.',
-    ];
-    const LOSE = [
+    ], [
+      'The settler went down the slippery steps and found a forgotten storeroom.',
+      'Behind a rockfall, a rotten sack of goods lay in a niche.',
+      'Under a cracked slab was a cache of the ancient settlers.',
+      'A narrow passage led to an underground store. The torch was dying, but they made it.',
+      'Something glinted in the dark. The settler came back with full hands.',
+    ]);
+    const LOSE = G.L([
       'Из темноты донёсся гул обвала. Житель не вернулся.',
       'Факел погас на нижнем ярусе. Больше его никто не видел.',
       'Внизу что-то шевельнулось. Утром у входа нашли лишь его шапку.',
       'Житель свернул не в тот коридор и заблудился навсегда.',
       'Вода хлынула из трещины и затопила ход.',
-    ];
+    ], [
+      'A rumble of collapse came out of the dark. The settler did not return.',
+      'The torch went out on the lower level. Nobody saw the settler again.',
+      'Something stirred below. In the morning only a hat was found at the entrance.',
+      'The settler took the wrong corridor and was lost forever.',
+      'Water burst from a crack and flooded the passage.',
+    ]);
     const pick = (a) => a[Math.floor(Math.random() * a.length)];
     G.on('expedition', (e) => {
       const n = G.Game.w.nodes[e.k];
@@ -69,15 +81,15 @@
         const parts = Object.keys(e.loot).map((r) => `<span class="cost">${ic('ic_' + r)}+${e.loot[r]}</span>`).join(' ');
         if (!G.offline) G.Audio.coin();
         G.UI.event({
-          title: e.final ? 'Катакомбы: сокровищница!' : `Катакомбы · ярус ${e.depth} из ${e.max}`,
-          text: e.final ? 'Житель дошёл до самого дна и нашёл сокровищницу. Едва он выбрался, своды рухнули — от катакомб остались развалины.' : pick(WIN),
-          loot: parts + (e.relic ? ` <span class="cost">${ic('ic_star')}+1 реликвия</span>` : ''),
+          title: e.final ? G.L('Катакомбы: сокровищница!', 'Catacombs: the treasury!') : G.L(`Катакомбы · ярус ${e.depth} из ${e.max}`, `Catacombs · level ${e.depth} of ${e.max}`),
+          text: e.final ? G.L('Житель дошёл до самого дна и нашёл сокровищницу. Едва он выбрался, своды рухнули — от катакомб остались развалины.', 'The settler reached the very bottom and found the treasury. As soon as they got out, the vaults collapsed, leaving only ruins.') : pick(WIN),
+          loot: parts + (e.relic ? ` <span class="cost">${ic('ic_star')}+1 ${G.L('реликвия', 'relic')}</span>` : ''),
         });
         R.addFloat(n.x * TS + 8, n.y * TS, '', { parts: Object.keys(e.loot).map((r) => ({ icon: 'ic_' + r, text: '+' + e.loot[r] })), size: 17, life: 2 });
       } else {
         if (!G.offline) G.Audio.error();
-        G.UI.event({ title: `Катакомбы · ярус ${e.depth} из ${e.max}`, text: pick(LOSE), loot: `<span class="cost bad">${ic('ic_person')}−1 житель</span>`, kind: 'bad' });
-        R.addFloat(n.x * TS + 8, n.y * TS, 'не вернулся', { size: 17, color: '#ee7a72', life: 2 });
+        G.UI.event({ title: G.L(`Катакомбы · ярус ${e.depth} из ${e.max}`, `Catacombs · level ${e.depth} of ${e.max}`), text: pick(LOSE), loot: `<span class="cost bad">${ic('ic_person')}−1 ${G.L('житель', 'settler')}</span>`, kind: 'bad' });
+        R.addFloat(n.x * TS + 8, n.y * TS, G.L('не вернулся', 'lost'), { size: 17, color: '#ee7a72', life: 2 });
       }
     });
     G.on('caveGone', (k) => { R.collapseFx(k); G.Audio.build(); });
@@ -96,7 +108,7 @@
     G.UI.updateSoundBtn();
     G.UI.tick();
     if (G.Game.s.phase === 'voyage') G.Prestige.open('voyage');
-    if (!loaded) setTimeout(() => G.UI.toast('Туман окутал остров. Кликайте по нему, чтобы разведать земли.'), 600);
+    if (!loaded) setTimeout(() => G.UI.toast(G.L('Туман окутал остров. Кликайте по нему, чтобы разведать земли.', 'Fog covers the island. Click it to scout the land.')), 600);
 
     bindInput(canvas);
     window.addEventListener('resize', () => { R.resize(); if (document.getElementById('ups').classList.contains('show')) G.UI.placeUps(); });
@@ -137,7 +149,7 @@
       const d = Math.floor(g.s.res[r] - before[r]);
       if (d > 0) parts.push(`<img class="ic" src="${G.ICON_URL['ic_' + r]}">+${G.fmt(d)}`);
     }
-    if (parts.length) setTimeout(() => G.UI.toast(`Пока вас не было (${Math.round(secs / 60)} мин): ${parts.join(' ')}`), 400);
+    if (parts.length) setTimeout(() => G.UI.toast(`${G.L('Пока вас не было', 'While you were away')} (${Math.round(secs / 60)} ${G.L('мин', 'min')}): ${parts.join(' ')}`), 400);
   }
 
   // ---------- действия по клику на карте
@@ -146,13 +158,13 @@
     if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
     const i = y * w.W + x, rid = w.region[i];
     const [wx, wy] = R.screenToWorld(cx, cy);
-    if (rid < 0) { R.addFloat(wx, wy, 'Открытое море', { color: '#9a9893', size: 13 }); return; }
+    if (rid < 0) { R.addFloat(wx, wy, G.L('Открытое море', 'Open sea'), { color: '#9a9893', size: 13 }); return; }
     if (!g.s.revealed[rid]) {
       const r = g.exploreClick(rid);
-      if (!r.ok) { R.addFloat(wx, wy, 'Слишком далеко', { color: '#9a9893', size: 14 }); G.Audio.error(); return; }
+      if (!r.ok) { R.addFloat(wx, wy, G.L('Слишком далеко', 'Too far'), { color: '#9a9893', size: 14 }); G.Audio.error(); return; }
       if (!r.revealed) g.kingScout(rid, x, y);
       if (r.crit) {
-        R.addFloat(wx, wy - 4, 'КРИТ +' + r.amt, { size: 24, life: 1.3 });
+        R.addFloat(wx, wy - 4, G.L('КРИТ +', 'CRIT +') + r.amt, { size: 24, life: 1.3 });
         G.Audio.crit();
       } else {
         R.addFloat(wx, wy, '+' + r.amt, { size: 18 });
@@ -170,7 +182,7 @@
       if (k >= 0) {
         const r = g.toggleNode(k);
         if (!r.ok) return err(r.reason);
-        const label = w.nodes[k].type === 'cave' ? 'ушёл в катакомбы' : r.on ? 'на работе' : 'свободен';
+        const label = w.nodes[k].type === 'cave' ? G.L('ушёл в катакомбы', 'went into the catacombs') : r.on ? G.L('на работе', 'at work') : G.L('свободен', 'free');
         R.addFloat(x * TS + 8, y * TS - 2, '', { parts: [{ icon: 'ic_person', text: (r.on ? '+ ' : '− ') + label }], size: 18, color: r.on ? '#f2f0ea' : '#bdbab2', life: 1.4 });
         r.on ? G.Audio.assign() : G.Audio.unassign();
         return;
@@ -182,7 +194,7 @@
       if (b && G.BUILDINGS[b.t].worker) {
         const r = g.toggleBuilding(i);
         if (!r.ok) return err(r.reason);
-        R.addFloat(x * TS + 8, y * TS - 2, '', { parts: [{ icon: 'ic_person', text: r.on ? '+ на работе' : '− свободен' }], size: 18, color: r.on ? '#f2f0ea' : '#bdbab2', life: 1.4 });
+        R.addFloat(x * TS + 8, y * TS - 2, '', { parts: [{ icon: 'ic_person', text: r.on ? G.L('+ на работе', '+ at work') : G.L('− свободен', '− free') }], size: 18, color: r.on ? '#f2f0ea' : '#bdbab2', life: 1.4 });
         r.on ? G.Audio.assign() : G.Audio.unassign();
       }
       return;
@@ -213,7 +225,7 @@
   }
 
   function roadBegin(i, err) {
-    if (!G.Game.roadEndOk(i)) { if (err) err('Отсюда дорогу не начать'); return false; }
+    if (!G.Game.roadEndOk(i)) { if (err) err(G.L('Отсюда дорогу не начать', 'A road cannot start here')); return false; }
     R.roadStart = i;
     R.roadPreview = null;
     R.roadPreviewKey = '';
@@ -225,8 +237,8 @@
   function roadFinish(i, err) {
     const g = G.Game, w = g.w;
     const res = g.findRoad(R.roadStart, i);
-    if (!res) { cancelRoad(); return err('Сюда дорогу не проложить'); }
-    if (!res.pave.length) { cancelRoad(); return err('Дорога здесь уже есть'); }
+    if (!res) { cancelRoad(); return err(G.L('Сюда дорогу не проложить', 'No road can reach this spot')); }
+    if (!res.pave.length) { cancelRoad(); return err(G.L('Дорога здесь уже есть', 'The road is already here')); }
     const r = g.buildRoad(res.pave);
     cancelRoad();
     if (!r.ok) return err(r.reason);
@@ -375,7 +387,7 @@
         if (e.key === 'Enter') { const b = document.querySelector('#modal.show .btn.primary'); if (b) { e.preventDefault(); b.click(); } }
         return;
       }
-      const map = { '1': 'hand', '2': 'road', '3': 'house', '4': 'sawmill', '5': 'mason', '6': 'kitchen', '7': 'mine', m: 'market', 'ь': 'market', k: 'smokehouse', 'л': 'smokehouse', '8': 'manor', '9': 'tower', '0': 'obelisk', x: 'demolish', 'ч': 'demolish' };
+      const map = { '1': 'hand', '2': 'road', '3': 'house', '4': 'sawmill', '5': 'mason', '6': 'kitchen', '7': 'mine', m: 'market', 'ь': 'market', k: 'smokehouse', 'л': 'smokehouse', f: 'forge', 'а': 'forge', '8': 'manor', '9': 'tower', '0': 'obelisk', x: 'demolish', 'ч': 'demolish' };
       const k = e.key.toLowerCase();
       if (map[k]) { G.UI.setTool(map[k]); return; }
       if (e.key === 'Escape') { if (R.roadStart >= 0) cancelRoad(); else G.UI.setTool('hand'); return; }

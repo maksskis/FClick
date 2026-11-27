@@ -60,7 +60,7 @@
         G.Audio.reveal();
         G.Game.sail();
         this.close();
-        G.UI.toast(`${'<img class="ic" src="' + G.ICON_URL.ic_ship + '">'} Новый остров на горизонте! Остров №${G.Game.s.prestige.islands + 1}`);
+        G.UI.toast(`${'<img class="ic" src="' + G.ICON_URL.ic_ship + '">'} ${G.L('Новый остров на горизонте! Остров №', 'A new island on the horizon! Island #')}${G.Game.s.prestige.islands + 1}`);
       } else this.close();
     },
 
@@ -75,14 +75,14 @@
       const g = G.Game, s = G.SKILLS[id], lvl = g.skill(id), st = g.skillState(id);
       const cost = lvl < s.max ? G.skillCost(id, lvl) : null;
       let state = '';
-      if (st === 'max') state = '<div class="row">Изучено полностью</div>';
-      else if (st === 'locked') state = '<div class="row dim">Изучите соседний навык, чтобы открыть</div>';
-      else state = `<div class="row ${g.s.prestige.points >= cost ? '' : 'bad'}">Стоимость: <b>${cost}</b> ${'<img class="ic" src="' + G.ICON_URL.ic_star + '">'}</div>`
-        + (g.canSpendSkills() ? '' : '<div class="row dim">Изучить можно после колонизации острова</div>');
-      const now = lvl > 0 ? `<div class="row">Сейчас: <b>${g.skillNow(id)}</b></div>` : '';
+      if (st === 'max') state = `<div class="row">${G.L('Изучено полностью', 'Fully learned')}</div>`;
+      else if (st === 'locked') state = `<div class="row dim">${G.L('Изучите соседний навык, чтобы открыть', 'Learn a neighbouring skill to unlock')}</div>`;
+      else state = `<div class="row ${g.s.prestige.points >= cost ? '' : 'bad'}">${G.L('Стоимость', 'Cost')}: <b>${cost}</b> ${'<img class="ic" src="' + G.ICON_URL.ic_star + '">'}</div>`
+        + (g.canSpendSkills() ? '' : `<div class="row dim">${G.L('Изучить можно после колонизации острова', 'Can be learned once the island is colonized')}</div>`);
+      const now = lvl > 0 ? `<div class="row">${G.L('Сейчас', 'Now')}: <b>${g.skillNow(id)}</b></div>` : '';
       const ring = G.SKILL_RING[id], mult = G.RING_MULT[ring];
-      const ringTxt = ring ? `<div class="region">Кольцо ${ring}${mult > 1 ? ` · цена ×${mult}` : ''}</div>` : '';
-      return `<h4>${s.name}</h4>${ringTxt}<p>${s.desc}</p><div class="row">Уровень: <b>${lvl} / ${s.max}</b></div>${now}${state}`;
+      const ringTxt = ring ? `<div class="region">${G.L('Кольцо', 'Ring')} ${ring}${mult > 1 ? ` · ${G.L('цена', 'cost')} ×${mult}` : ''}</div>` : '';
+      return `<h4>${s.name}</h4>${ringTxt}<p>${s.desc}</p><div class="row">${G.L('Уровень', 'Level')}: <b>${lvl} / ${s.max}</b></div>${now}${state}`;
     },
 
     layout() {
@@ -128,11 +128,13 @@
       const g = G.Game, p = g.s.prestige;
       const can = g.canSpendSkills();
       this.root.classList.toggle('readonly', !can);
-      $('#plock').textContent = can ? '' : `Навыки изучаются после колонизации острова — откройте все области (${g.revealedCount()} / ${g.w.regions.length})`;
+      $('#plock').textContent = can ? '' : `${G.L('Навыки изучаются после колонизации острова — откройте все области', 'Skills are learned after the island is colonized: reveal every area')} (${g.revealedCount()} / ${g.w.regions.length})`;
       $('#ppoints').textContent = p.points;
       $('#pislands').textContent = p.islands;
-      $('#psail').textContent = this.mode === 'voyage' ? 'Отплыть к новому острову' : 'Вернуться на остров';
-      $('#ptitle').textContent = this.mode === 'voyage' ? 'Путешествие' : 'Паутина навыков';
+      $('#psail').textContent = this.mode === 'voyage' ? G.L('Отплыть к новому острову', 'Sail to a new island') : G.L('Вернуться на остров', 'Back to the island');
+      $('#ptitle').textContent = this.mode === 'voyage' ? G.L('Путешествие', 'Voyage') : G.L('Паутина навыков', 'Skill web');
+      $('#ppoints-l').textContent = G.L('очков престижа', 'prestige points');
+      $('#pislands-l').textContent = G.L('Колонизировано островов:', 'Islands colonized:');
       let lines = '';
       const done = new Set();
       for (const id in G.SKILLS) {
