@@ -374,6 +374,17 @@
       }
     }
 
+    // шаги от стартовой области и плотность тумана области (0.75 — редкий … 1.45 — очень густой)
+    for (const r of regions) r.hops = -1;
+    regions[startRegion].hops = 0;
+    {
+      const q = [startRegion];
+      for (let k = 0; k < q.length; k++) {
+        for (const n of regions[q[k]].neighbors) if (regions[n].hops < 0) { regions[n].hops = regions[q[k]].hops + 1; q.push(n); }
+      }
+    }
+    for (const r of regions) r.dens = 0.75 + G.hash(r.seed, 7, seed) * 0.7;
+
     const regionNodes = regions.map(() => []);
     for (let k = 0; k < nodes.length; k++) regionNodes[nodes[k].region].push(k);
 

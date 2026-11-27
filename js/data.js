@@ -118,10 +118,11 @@
     startPop: 2,
     callBase: 10,
     callGrowth: 1.13,
-    exploreBase: 3,
+    exploreBase: 2,
     exploreLand: 0.3,
     exploreWater: 0.03,
-    exploreGrowth: 0.045,
+    exploreGrowth: 0.025, // +2.5% за каждую уже открытую область
+    exploreHop: 0.5, // +50% за каждый шаг от стартовой области
     islandGrowth: 0.6, // каждый следующий остров: туман гуще
     roadBonus: 0.25,
     fedBonus: 0.5,

@@ -64,7 +64,7 @@
     revealedCount() { return this.s.revealed.reduce((a, b) => a + (b ? 1 : 0), 0); },
     exploreCost(rid) {
       const r = this.w.regions[rid];
-      const base = B.exploreBase + r.land * B.exploreLand + r.water * B.exploreWater;
+      const base = (B.exploreBase + r.land * B.exploreLand + r.water * B.exploreWater) * (1 + B.exploreHop * r.hops) * r.dens;
       const k = (1 + B.exploreGrowth * (this.revealedCount() - 1)) * (1 - 0.08 * this.skill('explore')) * this.fogDensity();
       return Math.max(3, Math.ceil(base * k));
     },

@@ -394,7 +394,9 @@
           const list = Object.keys(cnt).map((t) => `${G.NODES[t].name} ×${cnt[t]}`).join(', ');
           sight = `<div class="row dim">${list || 'Ресурсов нет'}</div>`;
         }
-        return `<h4>Неизведанная область</h4><div class="row">Разведано: <b>${Math.floor(prog)} / ${cost}</b></div>${sight}`;
+        const dw = reg.dens < 0.9 ? 'редкий' : reg.dens < 1.1 ? 'обычный' : reg.dens < 1.3 ? 'густой' : 'очень густой';
+        const hw = reg.hops === 1 ? 'шаг' : reg.hops < 5 ? 'шага' : 'шагов';
+        return `<h4>Неизведанная область</h4><div class="region">Туман ${dw} · ${reg.hops} ${hw} от старта</div><div class="row">Разведано: <b>${Math.floor(prog)} / ${cost}</b></div>${sight}`;
       }
       // при стройке подсказки не нужны: цена и причина видны прямо у курсора
       if (G.R.tool !== 'hand') return '';
