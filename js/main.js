@@ -173,8 +173,10 @@
         r.on ? G.Audio.assign() : G.Audio.unassign();
         return;
       }
-      const b = g.bldAt.get(i);
+      const b = g.bldAtTile(i);
       if (b && b.t === 'market') { G.Audio.tick(); G.UI.openMarket(i); return; }
+      // пустая земля, дорога или вода — король идёт туда
+      if (!b && g.kingGoto(wx, wy)) { G.Audio.tick(); return; }
       if (b && G.BUILDINGS[b.t].worker) {
         const r = g.toggleBuilding(i);
         if (!r.ok) return err(r.reason);

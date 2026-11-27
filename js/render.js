@@ -444,6 +444,13 @@
     drawKing(ctx) {
       const k = G.Game.king;
       if (!k) return;
+      // метка цели, пока король идёт
+      if (k.mode === 'goto' && k.dest && Math.sin(this.time * 8) > -0.3) {
+        const x = Math.round(k.dest.x), y = Math.round(k.dest.y);
+        ctx.fillStyle = '#f2f0ea';
+        ctx.fillRect(x - 3, y, 2, 1); ctx.fillRect(x + 2, y, 2, 1);
+        ctx.fillRect(x, y - 2, 1, 1); ctx.fillRect(x, y + 2, 1, 1);
+      }
       let frame = 0;
       if (k.moving) frame = Math.abs(Math.floor(k.t * 7)) % 2;
       else if (k.mode === 'scout') frame = 2 + (Math.abs(Math.floor(k.t * 1.6)) % 2);

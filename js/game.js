@@ -1021,23 +1021,50 @@
         const ddx = Math.abs((best % W) - (k.stand % W)), ddy = Math.abs(((best / W) | 0) - ((k.stand / W) | 0));
         if (ddx <= 1 && ddy <= 1) return;
       }
-      k.rid = rid; k.stand = best; k.dir = dir; k.mode = 'walk'; k.idleT = 0;
+      k.rid = rid; k.stand = best; k.dir = dir; k.mode = 'walk'; k.idleT = 0; k.dest = null;
       const ex = (best % W) * T + 8 + dir[0] * 4, ey = ((best / W) | 0) * T + 6 + dir[1] * 3;
       k.path = this.kingPath(this.kingTile(), best, ex, ey);
     },
+    // клик по пустому месту: король идёт туда по открытой суше и остаётся там
+    kingGoto(wx, wy) {
+      const w = this.w, W = w.W, T = G.TILE, k = this.king;
+      if (!k) return false;
+      let tile = Math.floor(wy / T) * W + Math.floor(wx / T);
+      if (!w.land[tile] || !this.isRevealedTile(tile)) {
+        // открытая вода — к ближайшему открытому берегу
+        let best = -1, bd = Infinity;
+        for (let i = 0; i < w.land.length; i++) {
+          if (!w.land[i] || !this.isRevealedTile(i)) continue;
+          const d = ((i % W) * T + 8 - wx) ** 2 + (((i / W) | 0) * T + 8 - wy) ** 2;
+          if (d < bd) { bd = d; best = i; }
+        }
+        if (best < 0) return false;
+        tile = best;
+        wx = (tile % W) * T + 8; wy = ((tile / W) | 0) * T + 12;
+      }
+      // точка внутри клетки, ноги — там, куда кликнули
+      const tx = (tile % W) * T, ty = ((tile / W) | 0) * T;
+      const ex = G.clamp(wx, tx + 3, tx + 13), ey = G.clamp(wy, ty + 8, ty + 15) - 6;
+      k.path = this.kingPath(this.kingTile(), tile, ex, ey);
+      k.mode = 'goto'; k.rid = -1; k.stand = -1; k.idleT = 0;
+      k.dest = { x: ex, y: ey + 6 };
+      return true;
+    },
+
     updateKing(dt) {
       const k = this.king;
       if (!k) return;
       k.t += dt;
       if (k.path.length) {
         const p = k.path[0], dx = p.x - k.x, dy = p.y - k.y, d = Math.hypot(dx, dy);
-        const st = Math.min(d, 34 * dt);
+        const st = Math.min(d, 44 * dt);
         if (d > 0.5) { k.x += (dx / d) * st; k.y += (dy / d) * st; if (Math.abs(dx) > 0.3) k.flip = dx < 0; }
         if (d <= 0.6) k.path.shift();
         k.moving = true;
         if (!k.path.length) {
           k.moving = false;
           if (k.mode === 'walk') { k.mode = 'scout'; if (k.dir[0]) k.flip = k.dir[0] < 0; }
+          else if (k.mode === 'goto') { k.mode = 'stay'; k.dest = null; }
           else k.mode = 'idle';
         }
         return;
