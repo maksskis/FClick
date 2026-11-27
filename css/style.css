@@ -242,7 +242,7 @@ body[data-tool="hand"] #world { cursor: pointer; }
 }
 #market.show { display: grid; }
 .mk-box {
-  width: min(460px, 100%); max-height: calc(100% - 20px); overflow-y: auto; padding: 12px 14px; background: var(--panel);
+  width: min(500px, 100%); max-height: calc(100% - 20px); overflow-y: auto; padding: 12px 14px; background: var(--panel);
   box-shadow: 0 -2px 0 0 var(--line2), 0 2px 0 0 var(--line2), -2px 0 0 0 var(--line2), 2px 0 0 0 var(--line2);
 }
 .mk-box .up-head b { display: inline-flex; align-items: center; gap: 6px; }
@@ -250,7 +250,9 @@ body[data-tool="hand"] #world { cursor: pointer; }
 .mk-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; align-items: center; min-height: 32px; }
 .mk-lab { color: var(--dim); font-size: var(--fs-small); }
 .mk-val { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.mk-res { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.mk-res { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; width: 100%; }
+.pr-bar { width: 100%; height: 8px; background: var(--panel2); box-shadow: inset 0 0 0 1px var(--line); }
+.pr-bar i { display: block; height: 100%; background: var(--text); }
 .btn.small.mk-r { min-height: 32px; padding: 4px 3px; justify-content: center; gap: 4px; font-size: 13px; }
 .mk-r img.ic { width: 16px; height: 16px; }
 .mk-r span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -276,13 +278,13 @@ body[data-tool="hand"] #world { cursor: pointer; }
 .modal-body { border-top: 1px dashed var(--line); padding-top: 10px; font-size: var(--fs-body); }
 .modal-body p { margin: 0 0 8px; line-height: 1.45; color: var(--text2); }
 /* условия отплытия: по 100 каждого ресурса */
-.vreq { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 4px 0 10px; }
+.vreq { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; margin: 4px 0 10px; }
 .vreq span { display: flex; align-items: center; gap: 4px; padding: 4px 5px; font-size: 12px; color: var(--dim); background: var(--panel2); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; overflow: hidden; }
 .vreq span b { color: var(--text); font-weight: 500; }
 .vreq span.bad b { color: var(--bad); }
 .vreq em { font-style: normal; }
 .vreq span.ok { color: var(--text); box-shadow: inset 0 0 0 1px var(--line2); }
-#tooltip .vreq { grid-template-columns: repeat(5, auto); margin: 6px 0 0; }
+#tooltip .vreq { grid-template-columns: repeat(4, auto); margin: 6px 0 0; }
 @media (max-width: 520px) { .vreq { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* выбор языка в меню */
 .lang-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: var(--fs-body); color: var(--text2); }
@@ -320,35 +322,40 @@ body[data-tool="hand"] #world { cursor: pointer; }
   background: var(--panel); display: grid; place-items: center;
   box-shadow: 0 -3px 0 0 var(--line), 0 3px 0 0 var(--line), -3px 0 0 0 var(--line), 3px 0 0 0 var(--line);
 }
-.skill img { width: var(--ski, 32px); height: var(--ski, 32px); image-rendering: pixelated; }
-.skill .lvl { position: absolute; top: calc(var(--sk, 52px) + 4px); left: 50%; transform: translateX(-50%); font-size: var(--fs-small); font-weight: 500; color: var(--dim); white-space: nowrap; text-shadow: 0 2px 0 #000; }
+.skill img { width: var(--ski, 32px); height: var(--ski, 32px); image-rendering: pixelated; transform: translateY(-3px); }
+/* уровень — плашка на нижнем краю кнопки: крупно и не наезжает на соседей */
+.skill .lvl { position: absolute; top: calc(var(--sk, 52px) - 9px); left: 50%; transform: translateX(-50%); padding: 0 5px; font-size: 13px; font-weight: 700; line-height: 16px; color: var(--text2); white-space: nowrap; background: #050505; box-shadow: 0 0 0 1px var(--line); z-index: 1; }
+.skill .lvl:empty { display: none; }
 .skill.hidden { display: none; }
 .skill.locked { opacity: .35; cursor: default; }
 .skill.available { box-shadow: 0 -3px 0 0 var(--dim), 0 3px 0 0 var(--dim), -3px 0 0 0 var(--dim), 3px 0 0 0 var(--dim); }
 .skill.afford { box-shadow: 0 -3px 0 0 var(--text), 0 3px 0 0 var(--text), -3px 0 0 0 var(--text), 3px 0 0 0 var(--text); animation: glow 1.2s infinite steps(2); }
 @keyframes glow { 50% { background: #2a2a29; } }
-.skill.owned { background: var(--text); }
-.skill.owned img { filter: invert(1) brightness(.15); }
-.skill.owned .lvl { color: var(--text); }
-.skill.max { background: var(--text); box-shadow: 0 -3px 0 0 var(--gold), 0 3px 0 0 var(--gold), -3px 0 0 0 var(--gold), 3px 0 0 0 var(--gold); }
-.skill.max img { filter: invert(1) brightness(.15); }
+/* изученный навык: чёрный внутри, светлый контур; на максимуме — золотой */
+.skill.owned { background: #050505; box-shadow: 0 -3px 0 0 #bdbab2, 0 3px 0 0 #bdbab2, -3px 0 0 0 #bdbab2, 3px 0 0 0 #bdbab2; }
+.skill.owned .lvl { color: var(--text); box-shadow: 0 0 0 1px #bdbab2; }
+.skill.owned.afford { box-shadow: 0 -3px 0 0 var(--text), 0 3px 0 0 var(--text), -3px 0 0 0 var(--text), 3px 0 0 0 var(--text); }
+.skill.max { background: #050505; box-shadow: 0 -3px 0 0 var(--gold), 0 3px 0 0 var(--gold), -3px 0 0 0 var(--gold), 3px 0 0 0 var(--gold); }
+.skill.max .lvl { color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
 
 /* средние экраны: панель поджимается, чтобы все инструменты были видны */
-@media (max-width: 1460px) and (min-width: 761px) {
-  .tool { width: 50px; height: 50px; }
-  .tool img { width: 32px; height: 32px; }
-}
-@media (max-width: 1300px) and (min-width: 761px) {
-  .tool { width: 42px !important; height: 42px !important; }
-  #tools { gap: 6px; }
-}
-@media (max-width: 1560px) and (min-width: 761px) {
-  #toolbar { gap: 10px; padding-left: 10px; padding-right: 10px; }
+@media (max-width: 1660px) and (min-width: 761px) {
   .tool { width: 46px; height: 46px; }
+  .tool img { width: 32px; height: 32px; }
+  #toolbar { gap: 10px; padding-left: 10px; padding-right: 10px; }
   .btn.action { width: 140px; padding-left: 44px; }
   .btn.action > img.ic { left: 8px; width: 28px; height: 28px; }
   .btn.upgrade { width: 140px; }
   .btn.action .lbl { font-size: 14px; }
+}
+@media (max-width: 1400px) and (min-width: 761px) {
+  .tool { width: 42px; height: 42px; }
+  #tools { gap: 6px; }
+}
+@media (max-width: 1300px) and (min-width: 761px) {
+  .tool { width: 40px !important; height: 40px !important; }
+  .tool img { width: 28px; height: 28px; }
+  #tools { gap: 5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -391,6 +398,6 @@ body[data-tool="hand"] #world { cursor: pointer; }
   .mk-row { grid-template-columns: 1fr; gap: 4px; }
   .mk-r { padding: 4px 3px; font-size: 12px; }
   #modal.light { padding-bottom: calc(160px + env(safe-area-inset-bottom)); }
-  .skill .lvl { font-size: 11px; }
+  .skill .lvl { font-size: 11px; line-height: 13px; padding: 0 3px; top: calc(var(--sk, 52px) - 7px); }
   .p-head h1 { font-size: 20px; }
 }

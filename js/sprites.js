@@ -346,22 +346,94 @@
     '...kkkkkkkkkk...',
   ];
 
-  S.obelisk = [
+  S.pier = [
     '................',
-    '.......kk.......',
-    '......kwWk......',
-    '......kwWk......',
-    '.....kwwWgk.....',
-    '.....kwkWgk.....',
-    '.....kwwWgk.....',
-    '.....kwkWgk.....',
-    '.....kwwWgk.....',
-    '.....kwwWgk.....',
-    '....kwwwWggk....',
-    '....kwwwWggk....',
+    '....kkk.........',
+    '....kyk.........',
+    '....kWk.........',
+    '..kkkgkkkkkkkk..',
+    '..kbbbbbbbbbbk..',
+    '..kBBBBBBBBBBk..',
+    '..kbbbbbbbbbbk..',
+    '..kBBBBBBBBBBk..',
+    '..kbbbbbbbbbbk..',
+    '..kkkkkkkkkkkk..',
+    '..knk.knk.knk...',
+    '..knk.knk.knk...',
+    '..kkk.kkk.kkk...',
+    '................',
+    '................',
+  ];
+  S.ship = [
+    '................',
+    '.......k........',
+    '......kwk.......',
+    '......kwwk......',
+    '......kwwwk.....',
+    '......kwwwwk....',
+    '......kwwwwwk...',
+    '......kWWWWWk...',
+    '......kd........',
+    '.kkkkkkdkkkkkkk.',
+    '.kbbbbbbbbbbbbk.',
+    '..kBBBBBBBBBBk..',
     '...kkkkkkkkkk...',
-    '...kWWWWggggk...',
+    '................',
+    '................',
+    '................',
+  ];
+  S.ship_pirate = [
+    '................',
+    '.......k........',
+    '......kDk.......',
+    '......kDDk......',
+    '......kDwDk.....',
+    '......kwDwDk....',
+    '......kDwDDDk...',
+    '......kDDDDDk...',
+    '......kd...r....',
+    '.kkkkkkdkkkkkkk.',
+    '.knnnnnnnnnnnnk.',
+    '..kDDDDDDDDDDk..',
     '...kkkkkkkkkk...',
+    '................',
+    '................',
+    '................',
+  ];
+  S.monster = [
+    '................',
+    '..k.........k...',
+    '..kk.......kk...',
+    '...kkkkkkkkk....',
+    '..kDDDDDDDDDk...',
+    '.kDDryDDDryDDk..',
+    '.kDDDDDDDDDDDk..',
+    '.kDwkwkwkwkDDk..',
+    '.kDDDDDDDDDDvDk.',
+    '.kvDDDDDDDDvDDk.',
+    '..kDDvDDDvDDDk..',
+    '..kDDDDDDDDDk...',
+    '..kDk.kDk.kDk...',
+    '..kDk.kDk..kk...',
+    '..kkk.kkk.......',
+    '................',
+  ];
+  S.monster2 = [
+    '................',
+    '..k.........k...',
+    '..kk.......kk...',
+    '...kkkkkkkkk....',
+    '..kDDDDDDDDDk...',
+    '.kDDyrDDDyrDDk..',
+    '.kDDDDDDDDDDDk..',
+    '.kDwkwkwkwkDDk..',
+    '.kDDDDDDDDDDvDk.',
+    '.kvDDDDDDDDvDDk.',
+    '..kDDvDDDvDDDk..',
+    '..kDDDDDDDDDk...',
+    '...kDk.kDk.kDk..',
+    '...kk..kDk.kDk..',
+    '.......kkk.kkk..',
     '................',
   ];
 
@@ -643,6 +715,26 @@
     '..kkk..k',
     '........',
   ];
+  S.ic_berries = [
+    '....GG..',
+    '...G....',
+    '.kk.kk..',
+    'krrkrrk.',
+    'krwkrwk.',
+    '.kkrkk..',
+    '.krrrk..',
+    '..kkk...',
+  ];
+  S.ic_fish = [
+    '........',
+    '..kkk..k',
+    '.kcccuku',
+    'kwcccuuk',
+    'kcccccuk',
+    '.kUUUUku',
+    '..kkk..k',
+    '........',
+  ];
   S.ic_tools = [
     '.kkkkkk.',
     'ktssssSk',
@@ -772,9 +864,28 @@
     return c;
   }
 
+  // Обелиск 32×32 (2×2 клетки): каменная игла на ступенях, золотые руны
+  function makeObelisk() {
+    const c = makeCanvas(32, 32), ctx = c.getContext('2d');
+    const R = (x, y, w, h, col) => { ctx.fillStyle = PAL[col] || col; ctx.fillRect(x, y, w, h); };
+    const box = (x, y, w, h, fill) => { R(x, y, w, h, 'k'); R(x + 1, y + 1, w - 2, h - 2, fill); };
+    box(2, 27, 28, 5, 'g'); R(3, 28, 26, 1, 'W');
+    box(6, 23, 20, 5, 'W'); R(7, 24, 18, 1, 'w');
+    for (let y = 4; y < 24; y++) {
+      const half = 2 + Math.round(((y - 4) / 19) * 3);
+      R(16 - half - 1, y, 2 * half + 2, 1, 'k');
+      R(16 - half, y, half, 1, 'w');
+      R(16, y, half, 1, 'W');
+    }
+    R(15, 1, 2, 1, 'k'); R(14, 2, 4, 2, 'k'); R(15, 2, 2, 2, 'y'); R(15, 2, 1, 1, 'l');
+    for (const y of [8, 12, 16, 20]) { R(15, y, 2, 1, 'y'); R(14, y + 1, 1, 1, 'Y'); R(17, y + 1, 1, 1, 'Y'); }
+    return c;
+  }
+
   G.initSprites = function () {
     for (const k in S) G.SPR[k] = fromRows(S[k], k.startsWith('ic_') ? 8 : k.startsWith('mk_') ? 7 : 16);
     for (let l = 1; l <= 5; l++) G.SPR['hall' + l] = makeHall(l);
+    G.SPR.obelisk = makeObelisk();
     for (const k in G.SPR) {
       if (k.startsWith('ic_') || k.startsWith('tool_') || G.BUILDINGS[k] || k.startsWith('node_') || k.startsWith('hall')) {
         G.ICON_URL[k] = G.SPR[k].toDataURL();

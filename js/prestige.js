@@ -135,6 +135,8 @@
       $('#ptitle').textContent = this.mode === 'voyage' ? G.L('Путешествие', 'Voyage') : G.L('Паутина навыков', 'Skill web');
       $('#ppoints-l').textContent = G.L('очков престижа', 'prestige points');
       $('#pislands-l').textContent = G.L('Колонизировано островов:', 'Islands colonized:');
+      const nt = G.islandType(g.s.nextSeed || g.s.seed);
+      $('#pnext').textContent = this.mode === 'voyage' ? ' · ' + G.L('следующий остров: ', 'next island: ') + nt.name : '';
       let lines = '';
       const done = new Set();
       for (const id in G.SKILLS) {

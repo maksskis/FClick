@@ -91,10 +91,14 @@
     return (n < 0 ? '-' : '') + (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2)) + units[u];
   };
 
+  // коротко, не длиннее 4 знаков: 950, 1.2K, 35K, 120K, 1.5M, 42M
   G.fmtShort = function (n) {
     if (n < 1000) return String(Math.floor(n));
-    const k = n / 1000;
-    return (k >= 10 ? Math.round(k) : Math.round(k * 10) / 10) + 'K';
+    const units = ['K', 'M', 'B', 'T'];
+    let u = 0, x = n / 1000;
+    while (x >= 1000 && u < units.length - 1) { x /= 1000; u++; }
+    if (x >= 999.5 && u < units.length - 1) { x /= 1000; u++; }
+    return (x >= 9.95 ? Math.round(x) : Math.round(x * 10) / 10) + units[u];
   };
 
   G.fmtRate = function (r) {

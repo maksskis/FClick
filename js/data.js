@@ -6,6 +6,21 @@
   G.MAP_W = 64;
   G.MAP_H = 42;
 
+  // 10 видов острова: форма, размер карты, доля суши, сколько ископаемых и катакомб
+  G.ISLANDS = [
+    { id: 'round', name: 'Круглый', W: 64, H: 42, land: 0.44, shape: 'round', mineral: 1, caves: 1 },
+    { id: 'small', name: 'Малый', W: 50, H: 34, land: 0.44, shape: 'round', mineral: 0.8, caves: 0.8 },
+    { id: 'big', name: 'Большой', W: 88, H: 58, land: 0.45, shape: 'round', mineral: 1.2, caves: 1.1 },
+    { id: 'long', name: 'Длинный', W: 100, H: 36, land: 0.42, shape: 'round', mineral: 1, caves: 1 },
+    { id: 'crescent', name: 'Полумесяц', W: 74, H: 50, land: 0.33, shape: 'crescent', mineral: 1, caves: 1 },
+    { id: 'twin', name: 'Двойной', W: 92, H: 46, land: 0.36, shape: 'twin', mineral: 1.1, caves: 1, rough: 0.5 },
+    { id: 'atoll', name: 'Атолл', W: 74, H: 54, land: 0.3, shape: 'atoll', mineral: 0.7, caves: 0.8, rough: 0.6 },
+    { id: 'mount', name: 'Горный', W: 68, H: 48, land: 0.42, shape: 'round', mineral: 1.8, caves: 1.6, mountains: true },
+    { id: 'fjord', name: 'Изрезанный', W: 76, H: 52, land: 0.38, shape: 'fjord', mineral: 1.1, caves: 1.2 },
+    { id: 'star', name: 'Звёздный', W: 76, H: 54, land: 0.36, shape: 'star', mineral: 1.1, caves: 1 },
+  ];
+  G.islandType = (seed) => G.ISLANDS[Math.floor(G.hash(seed, 31, 77) * G.ISLANDS.length) % G.ISLANDS.length];
+
   G.T = { DEEP: 0, SHALLOW: 1, SAND: 2, GRASS: 3, FOREST: 4, HILL: 5, MOUNTAIN: 6 };
   // Местность нужна генератору для размещения ресурсов; на карте вся суша выглядит одинаково
   G.TERRAIN = [
@@ -18,196 +33,220 @@
     { name: 'Земля', build: true },
   ];
 
-  G.RES_ORDER = ['wood', 'stone', 'gold', 'food', 'planks', 'blocks', 'meals', 'smoked', 'ingots', 'tools'];
+  // Ресурсы. Еда — общая категория: ягоды, рыба, копчёная рыба и обеды; у каждой своя сытность
+  G.RES_ORDER = ['wood', 'stone', 'gold', 'berries', 'fish', 'smoked', 'meals', 'planks', 'blocks', 'ingots', 'tools'];
+  G.FOOD = ['berries', 'fish', 'smoked', 'meals'];
+  G.FOOD_VALUE = { berries: 1, fish: 1, smoked: 3, meals: 5 };
+  // плашки сверху: вся еда — одной плашкой «Еда»
+  G.TOP_ORDER = ['wood', 'stone', 'gold', 'food', 'planks', 'blocks', 'ingots', 'tools'];
   G.RES = {
     wood: { name: 'Дерево', raw: true, desc: 'Добывают жители в рощах. Нужно почти для всех построек.' },
     stone: { name: 'Камень', raw: true, desc: 'Добывают у каменных глыб. Дороги и фундаменты.' },
-    gold: { name: 'Золото', raw: true, desc: 'Редкие жилы в горах. Улучшает разведку, плавится в шахте в слитки.' },
-    food: { name: 'Еда', raw: true, desc: 'Ягодники и рыбные места. Нужна, чтобы позвать новых жителей.' },
+    gold: { name: 'Золото', raw: true, desc: 'Жилы в горах. Платят за «Клик разведчика», шахта плавит из него слитки.' },
+    food: { name: 'Еда', raw: true, desc: 'Ягоды, рыба, копчёная рыба и обеды вместе. Жители едят еду, за еду зовут новых жителей.' },
+    berries: { name: 'Ягоды', raw: true, food: true, desc: 'Собирают с ягодников. Еда: 1 ягода = 1. Кухня варит из ягод обеды.' },
+    fish: { name: 'Рыба', raw: true, food: true, desc: 'Ловят у рыбных мест. Еда: 1 рыба = 1. Коптильня делает из неё копчёную рыбу.' },
+    smoked: { name: 'Копчёная рыба', food: true, desc: 'Коптильня делает её из рыбы. Еда: 1 копчёная рыба = 3.' },
+    meals: { name: 'Обеды', food: true, desc: 'Кухня варит их из ягод. Самая сытная еда: 1 обед = 5. Жители едят обеды первыми, и пока едят — все работают быстрее.' },
     planks: { name: 'Доски', desc: 'Лесопилка делает их из дерева.' },
     blocks: { name: 'Блоки', desc: 'Каменотёс тешет их из камня.' },
-    meals: { name: 'Обеды', desc: 'Готовит кухня. Сытые рабочие трудятся на 50% быстрее.' },
-    smoked: { name: 'Копчёная рыба', desc: 'Коптильня делает её из еды у рыбного места. Жители едят её первой: одна рыба заменяет 3 еды. Дорогой товар на рынке.' },
     ingots: { name: 'Слитки', desc: 'Шахта переплавляет золото в слитки.' },
-    tools: { name: 'Инструменты', desc: 'Кузница выковывает их из досок и слитков. Нужны для Ратуши, Цитадели, Башни и Обелиска.' },
+    tools: { name: 'Инструменты', desc: 'Кузница выковывает их из досок и слитков. Нужны для Ратуши, Цитадели, башни, причала и обелиска.' },
   };
 
-  // Ресурсные точки (спрятаны в тумане)
+  // Ресурсные точки (спрятаны в тумане). Одна точка с жителем кормит одну мастерскую
   G.NODES = {
     tree: { name: 'Роща', gen: 'рощи', res: 'wood', rate: 0.5, desc: 'Старые деревья. Житель рубит дерево.' },
     stone: { name: 'Каменная глыба', gen: 'глыбы', res: 'stone', rate: 0.4, desc: 'Житель откалывает камень.' },
-    gold: { name: 'Золотая жила', gen: 'жилы', res: 'gold', rate: 0.15, desc: 'Блестящая жила в скале. Житель добывает золото.' },
-    berry: { name: 'Ягодник', gen: 'ягодника', res: 'food', rate: 0.6, desc: 'Кусты с ягодами. Житель собирает еду.' },
-    fish: { name: 'Рыбное место', gen: 'рыбного места', res: 'food', rate: 0.75, desc: 'Здесь водится рыба. Житель рыбачит с берега.' },
+    gold: { name: 'Золотая жила', gen: 'жилы', res: 'gold', rate: 0.3, desc: 'Блестящая жила в скале. Житель добывает золото.' },
+    berry: { name: 'Ягодник', gen: 'ягодника', res: 'berries', rate: 0.6, desc: 'Кусты с ягодами. Житель собирает ягоды.' },
+    fish: { name: 'Рыбное место', gen: 'рыбного места', res: 'fish', rate: 0.5, desc: 'Здесь водится рыба. Житель рыбачит с берега.' },
     cave: { name: 'Катакомбы', cave: true, desc: 'Тёмный ход в скалу. Отправьте жителя на разведку: он вернётся с добычей или не вернётся вовсе. Когда ярусы кончатся, своды рухнут.' },
   };
 
   // Главное здание: улучшается кнопкой слева внизу. Каждый уровень даёт места и открывает постройки
   G.HALL = [
     { name: 'Палатка', cap: 3 },
-    { name: 'Хижина', cap: 5, cost: { wood: 20, stone: 10 } },
-    { name: 'Дом старосты', cap: 8, cost: { wood: 200, stone: 120, planks: 20 } },
-    { name: 'Ратуша', cap: 12, cost: { wood: 1500, stone: 1000, planks: 200, tools: 20 } },
-    { name: 'Цитадель', cap: 18, cost: { planks: 2000, blocks: 1500, ingots: 150, tools: 100 } },
+    { name: 'Хижина', cap: 5, cost: { wood: 20, stone: 10, berries: 10 } },
+    { name: 'Дом старосты', cap: 8, cost: { wood: 200, stone: 120, planks: 20, fish: 30 } },
+    { name: 'Ратуша', cap: 12, cost: { wood: 1500, stone: 1000, planks: 200, tools: 20, meals: 50 } },
+    { name: 'Цитадель', cap: 18, cost: { planks: 2000, blocks: 1500, ingots: 150, tools: 100, smoked: 200 } },
   ];
   G.roman = (n) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][n] || String(n);
 
   // Здания. near — рядом (в радиусе 2 клеток) должна быть точка одного из типов
-  G.BUILD_ORDER = ['road', 'house', 'sawmill', 'mason', 'kitchen', 'smokehouse', 'mine', 'forge', 'market', 'manor', 'tower', 'obelisk'];
+  G.BUILD_ORDER = ['road', 'house', 'sawmill', 'mason', 'kitchen', 'smokehouse', 'mine', 'forge', 'market', 'pier', 'manor', 'tower', 'obelisk'];
   G.BUILDINGS = {
-    hall: { name: 'Главное здание', desc: 'Отсюда всё начинается. Улучшайте его кнопкой слева внизу. Дороги ведут от него к постройкам.' },
+    hall: { name: 'Главное здание', size: 2, desc: 'Отсюда всё начинается. Улучшайте его кнопкой слева внизу. Дороги ведут от него к постройкам.' },
     road: { name: 'Дорога', lvl: 1, cost: { stone: 2 }, desc: 'Протяните или кликните начало и конец — дорога проложится по кратчайшему пути. Без дороги к главному зданию постройки не работают, а ресурсы рядом с ней добываются быстрее.' },
     house: { name: 'Дом', lvl: 1, cost: { wood: 15, stone: 5 }, cap: 2, desc: 'Жильё для новых жителей. Места появятся, когда к дому проведут дорогу.' },
+    // мастерская потребляет столько же, сколько даёт её ресурс: одна роща кормит одну лесопилку
     sawmill: {
       name: 'Лесопилка', lvl: 2, cost: { wood: 20, stone: 10 }, near: ['tree'], worker: true,
-      input: { wood: 2 }, output: { planks: 1 }, time: 2.5,
+      input: { wood: 2 }, output: { planks: 1 }, time: 4,
       desc: 'Перерабатывает дерево в доски. Ставится рядом с рощей.',
     },
     mason: {
       name: 'Каменотёс', lvl: 2, cost: { wood: 20, stone: 15 }, near: ['stone'], worker: true,
-      input: { stone: 2 }, output: { blocks: 1 }, time: 3,
+      input: { stone: 2 }, output: { blocks: 1 }, time: 5,
       desc: 'Тешет камень в блоки. Ставится рядом с каменной глыбой.',
     },
     kitchen: {
       name: 'Кухня', lvl: 2, cost: { wood: 25, stone: 10 }, near: ['berry'], worker: true,
-      input: { food: 2 }, output: { meals: 1 }, time: 2.5,
-      desc: 'Готовит обеды из еды. Ставится рядом с ягодником.',
+      input: { berries: 2 }, output: { meals: 1 }, time: 3.5,
+      desc: 'Варит обеды из ягод: 2 ягоды (2 еды) → 1 обед (5 еды). Ставится рядом с ягодником.',
     },
     smokehouse: {
       name: 'Коптильня', lvl: 2, cost: { wood: 25, stone: 10 }, near: ['fish'], worker: true,
-      input: { food: 2 }, output: { smoked: 1 }, time: 3,
-      desc: 'Коптит рыбу: из еды делает копчёную рыбу. Ставится у рыбного места.',
+      input: { fish: 1 }, output: { smoked: 1 }, time: 2,
+      desc: 'Коптит рыбу: 1 рыба (1 еда) → 1 копчёная рыба (3 еды). Ставится у рыбного места.',
     },
     mine: {
       name: 'Шахта', lvl: 3, cost: { wood: 30, stone: 25 }, near: ['gold'], worker: true,
-      input: { gold: 2 }, output: { ingots: 1 }, time: 4,
+      input: { gold: 3 }, output: { ingots: 1 }, time: 10,
       desc: 'Переплавляет золото в слитки. Ставится рядом с золотой жилой.',
     },
     forge: {
       name: 'Кузница', lvl: 3, cost: { stone: 40, blocks: 10, ingots: 3 }, worker: true,
-      input: { planks: 1, ingots: 1 }, output: { tools: 1 }, time: 5,
+      input: { planks: 1, ingots: 1 }, output: { tools: 1 }, time: 10,
       desc: 'Выковывает инструменты из досок и слитков. Ставится где угодно.',
     },
     market: {
-      name: 'Рынок', lvl: 2, cost: { wood: 40, stone: 20 }, water: true, worker: true,
+      name: 'Рынок', lvl: 2, cost: { wood: 40, stone: 20, fish: 10 }, water: true, worker: true,
       desc: 'Ставится у воды. Бартер ресурсов по курсу добычи. С торговцем может менять сам.',
+    },
+    pier: {
+      name: 'Причал', lvl: 3, cost: { wood: 80, planks: 30, blocks: 10, smoked: 10 }, water: true, pier: true,
+      desc: 'Ставится у воды. Отправьте до 10 жителей в плавание: корабль уйдёт за горизонт и вернётся с добычей — или не вернётся.',
     },
     manor: { name: 'Усадьба', lvl: 3, cost: { planks: 10, blocks: 8, meals: 5 }, cap: 5, desc: 'Большой каменный дом. Нужна дорога.' },
     tower: {
-      name: 'Башня разведки', lvl: 4, cost: { planks: 15, blocks: 15, tools: 5 }, autoclick: 1,
-      desc: 'Дозорные сами разведывают туман: +1 клик в секунду. Нужна дорога.',
+      name: 'Башня разведки', lvl: 4, cost: { planks: 15, blocks: 15, tools: 5, smoked: 10 }, autoclick: 1,
+      desc: 'Дозорные помогают королю: +1 секунда разведки в секунду. Нужна дорога.',
     },
     obelisk: {
-      name: 'Обелиск', lvl: 5, cost: { blocks: 25, tools: 10, gold: 20 }, prestige: 0.15,
-      desc: 'Память о колонии: +15% очков престижа при отплытии. Нужна дорога.',
+      name: 'Обелиск', lvl: 5, size: 2, unique: true, prestige: 0.3,
+      cost: { wood: 400, stone: 400, gold: 150, berries: 150, fish: 150, smoked: 80, meals: 80, planks: 200, blocks: 200, ingots: 60, tools: 40 },
+      desc: 'Память о колонии: +30% очков престижа при отплытии. Один на остров, занимает 2×2 клетки. Нужна дорога.',
     },
   };
 
   // Улучшения города (выпадающее окно у кнопки «Разведка»): действуют до конца острова.
   // cost — цена первого уровня, каждый следующий дороже в grow раз
   G.UPGRADES = {
-    axes: { name: 'Острые топоры', icon: 'ic_wood', max: 5, cost: { wood: 30, stone: 20 }, grow: 1.9, pct: 20, desc: 'к добыче дерева' },
-    picks: { name: 'Стальные кирки', icon: 'ic_stone', max: 5, cost: { wood: 30, stone: 30 }, grow: 1.9, pct: 20, desc: 'к добыче камня' },
-    nets: { name: 'Рыбацкие сети', icon: 'ic_food', max: 5, cost: { wood: 40, food: 20 }, grow: 1.9, pct: 20, desc: 'к добыче еды' },
-    sieve: { name: 'Промывочные лотки', icon: 'ic_gold', max: 5, cost: { stone: 40, gold: 10 }, grow: 1.9, pct: 20, desc: 'к добыче золота' },
-    carts: { name: 'Тележки', icon: 'ic_planks', max: 5, cost: { stone: 30, planks: 15 }, grow: 1.9, pct: 15, desc: 'к скорости мастерских' },
-    pavement: { name: 'Мощёные дороги', icon: 'ic_road', max: 4, cost: { stone: 50, blocks: 10 }, grow: 2, pct: 10, desc: 'к добыче у дорог' },
-    cellars: { name: 'Погреба', icon: 'ic_house', max: 4, cost: { wood: 60, stone: 40, planks: 10 }, grow: 2, pct: -10, desc: 'к еде на жителя' },
-    lighthouse: { name: 'Маяк', icon: 'ic_ship', max: 4, cost: { planks: 20, blocks: 15 }, grow: 2, pct: 15, desc: 'к скорости прибытия' },
-    torches: { name: 'Факелы', icon: 'ic_torch', max: 4, cost: { wood: 40, food: 30 }, grow: 2, pct: -10, desc: 'к опасности катакомб' },
+    axes: { name: 'Острые топоры', icon: 'ic_wood', max: 10, cost: { wood: 30, stone: 20 }, grow: 1.7, pct: 20, desc: 'к добыче дерева' },
+    picks: { name: 'Стальные кирки', icon: 'ic_stone', max: 10, cost: { wood: 30, stone: 30 }, grow: 1.7, pct: 20, desc: 'к добыче камня' },
+    sieve: { name: 'Промывочные лотки', icon: 'ic_gold', max: 10, cost: { stone: 40, gold: 10 }, grow: 1.7, pct: 25, desc: 'к добыче золота' },
+    baskets: { name: 'Плетёные корзины', icon: 'ic_berries', max: 10, cost: { wood: 40, berries: 20 }, grow: 1.7, pct: 20, desc: 'к сбору ягод' },
+    nets: { name: 'Рыбацкие сети', icon: 'ic_fish', max: 10, cost: { wood: 40, fish: 20 }, grow: 1.7, pct: 20, desc: 'к улову рыбы' },
+    carts: { name: 'Тележки', icon: 'ic_planks', max: 10, cost: { stone: 30, planks: 15 }, grow: 1.7, pct: 20, desc: 'к скорости мастерских' },
+    bellows: { name: 'Кузнечные мехи', icon: 'ic_ingots', max: 10, cost: { stone: 60, planks: 20, gold: 15 }, grow: 1.75, pct: 25, desc: 'к скорости шахт и кузниц' },
+    pavement: { name: 'Мощёные дороги', icon: 'ic_road', max: 5, cost: { stone: 50, blocks: 10 }, grow: 2, pct: 10, desc: 'к добыче у дорог' },
+    cellars: { name: 'Погреба', icon: 'ic_house', max: 5, cost: { wood: 60, stone: 40, planks: 10 }, grow: 2, pct: -8, desc: 'к еде на жителя' },
+    lighthouse: { name: 'Маяк', icon: 'ic_ship', max: 5, cost: { planks: 20, blocks: 15 }, grow: 2, pct: 12, desc: 'к скорости прибытия' },
+    torches: { name: 'Факелы', icon: 'ic_torch', max: 4, cost: { wood: 40, berries: 30 }, grow: 2, pct: -10, desc: 'к опасности катакомб' },
     fair: { name: 'Ярмарка', icon: 'market', max: 4, cost: { gold: 30, planks: 20 }, grow: 2, pct: -4, desc: 'к комиссии рынка' },
   };
 
   // Баланс
   G.BAL = {
-    startRes: { wood: 30, stone: 20, food: 30 },
+    startRes: { wood: 30, stone: 20, berries: 30 },
     startPop: 2,
     callBase: 10,
-    callGrowth: 1.13,
+    callQuad: 0.3, // цена жителя: 10 + 0.3·n² еды — растёт плавно, без миллионов
     exploreBase: 2,
     exploreLand: 0.3,
     exploreWater: 0.03,
-    exploreGrowth: 0.025, // +2.5% за каждую уже открытую область
-    exploreHop: 0.5, // +50% за каждый шаг от стартовой области
+    exploreGrowth: 1.5, // к последней области цена вырастает в 2,5 раза (на любом размере острова)
+    exploreHop: 0.4, // +40% за каждый шаг от стартовой области
     islandGrowth: 0.6, // каждый следующий остров: туман гуще
+    kingRate: 1, // король сам разведывает: секунд разведки в секунду
+    clickRate: 6, // кликов в секунду, не больше — чаще король не успевает
     roadBonus: 0.25,
     fedBonus: 0.5,
-    mealPerWorker: 0.025,
-    foodPerResident: 0.04, // каждый житель ест еду
+    foodPerResident: 0.04, // каждый житель ест еду (единиц сытости в секунду)
     hungerMult: 0.5, // без еды все работают вдвое медленнее
     arrivalTime: 30, // секунд на прибытие одного жителя
     marketFee: 0.2, // рынок забирает 20% при обмене
     marketSpeed: 3, // авто-обмен: «секунд труда» в секунду на один рынок с торговцем
     critMult: 5,
     pickBase: 8,
-    pickGrowth: 2,
+    pickGrowth: 1.8,
     refund: 0.5,
     voyageNeed: 100, // чтобы отплыть: по 100 каждого ресурса
+    caveMonster: 0.2, // доля катакомб, где спит чудовище
+    pierMax: 10, // жителей в одном плавании
+    pirates: 0.08, // скрытый шанс, что вместо своих вернутся пираты
   };
 
-  // Паутина навыков престижа. pos — координаты в «узлах» относительно центра
+  // Паутина навыков престижа. pos — координаты в «узлах» относительно центра.
+  // Цена уровня: base · (кольцо) · grow^уровень — первые уровни дешёвые, последние дорогие
   G.SKILLS = {
     start: { name: 'Начало пути', icon: 'star', max: 1, cost: [1], pos: [0, 0], links: ['click', 'prod', 'settle', 'explore'],
-      desc: 'Первый шаг капитана. +1 к силе клика и открывает паутину навыков.' },
+      desc: 'Первый шаг капитана. +1 секунда разведки за клик и открывает паутину навыков.' },
 
-    click: { name: 'Сила клика', icon: 'hand', max: 10, base: 1, step: 1, pos: [0, -1.15], links: ['crit', 'tireless'],
-      desc: '+1 к силе клика за уровень.' },
-    crit: { name: 'Удар кузнеца', icon: 'hammer', max: 5, base: 2, step: 1, pos: [-0.85, -2], links: ['temper', 'legacy'],
-      desc: '+4% шанс критического клика (×5) за уровень.' },
-    temper: { name: 'Закалка', icon: 'hammer', max: 3, base: 3, step: 2, pos: [-1.1, -3], links: [],
-      desc: '+3 к множителю критического клика за уровень.' },
-    tireless: { name: 'Неутомимость', icon: 'eye', max: 10, base: 2, step: 1, pos: [0.85, -2], links: ['masters', 'spelunk'],
-      desc: '+0.5 автоклика в секунду за уровень.' },
+    click: { name: 'Ускорение Короля', icon: 'hand', max: 25, base: 1, grow: 1.2, pos: [0, -1.15], links: ['crit', 'tireless'],
+      desc: 'Каждый клик по туману сокращает разведку ещё на 1 секунду за уровень.' },
+    crit: { name: 'Удар кузнеца', icon: 'hammer', max: 10, base: 2, grow: 1.25, pos: [-0.85, -2], links: ['temper', 'legacy'],
+      desc: '+3% шанс критического клика (×5) за уровень.' },
+    temper: { name: 'Закалка', icon: 'hammer', max: 10, base: 2, grow: 1.3, pos: [-1.1, -3], links: [],
+      desc: '+2 к множителю критического клика за уровень.' },
+    tireless: { name: 'Неутомимость', icon: 'eye', max: 20, base: 2, grow: 1.2, pos: [0.85, -2], links: ['masters', 'spelunk'],
+      desc: 'Король сам разведывает быстрее: +0.5 секунды разведки в секунду за уровень.' },
 
-    prod: { name: 'Трудолюбие', icon: 'gear', max: 10, base: 1, step: 1, pos: [1.15, 0], links: ['lumber', 'quarry', 'fishing'],
+    prod: { name: 'Трудолюбие', icon: 'gear', max: 25, base: 1, grow: 1.2, pos: [1.15, 0], links: ['lumber', 'quarry', 'fishing'],
       desc: '+10% ко всей добыче за уровень.' },
-    lumber: { name: 'Лесоруб', icon: 'wood', max: 5, base: 2, step: 1, pos: [2, -0.85], links: ['masters'],
+    lumber: { name: 'Лесоруб', icon: 'wood', max: 20, base: 2, grow: 1.2, pos: [2, -0.85], links: ['masters'],
       desc: '+25% к добыче дерева за уровень.' },
-    quarry: { name: 'Каменщик', icon: 'stone', max: 5, base: 2, step: 1, pos: [2.3, 0], links: ['prospector', 'trade'],
+    quarry: { name: 'Каменщик', icon: 'stone', max: 20, base: 2, grow: 1.2, pos: [2.3, 0], links: ['prospector', 'trade'],
       desc: '+25% к добыче камня за уровень.' },
-    prospector: { name: 'Старатель', icon: 'gold', max: 5, base: 3, step: 1, pos: [3.3, 0], links: [],
+    prospector: { name: 'Старатель', icon: 'gold', max: 20, base: 2, grow: 1.2, pos: [3.3, 0], links: [],
       desc: '+25% к добыче золота за уровень.' },
-    fishing: { name: 'Рыболов', icon: 'food', max: 5, base: 2, step: 1, pos: [2, 0.85], links: ['carpenter', 'cook'],
-      desc: '+25% к добыче еды за уровень.' },
-    masters: { name: 'Мастера', icon: 'planks', max: 5, base: 3, step: 1, pos: [1.9, -1.9], links: ['trade'],
+    fishing: { name: 'Кормилец', icon: 'food', max: 20, base: 2, grow: 1.2, pos: [2, 0.85], links: ['carpenter', 'cook'],
+      desc: '+25% к сбору ягод и улову рыбы за уровень.' },
+    masters: { name: 'Мастера', icon: 'planks', max: 20, base: 3, grow: 1.2, pos: [1.9, -1.9], links: ['trade'],
       desc: '+20% к скорости переработки за уровень.' },
 
-    settle: { name: 'Гостеприимство', icon: 'person', max: 5, base: 1, step: 1, pos: [0, 1.15], links: ['spacious', 'carpenter', 'boats'],
-      desc: '−8% к стоимости жителей за уровень.' },
-    spacious: { name: 'Просторные дома', icon: 'house', max: 3, base: 2, step: 2, pos: [-0.85, 2], links: ['pioneers', 'stock'],
+    settle: { name: 'Гостеприимство', icon: 'person', max: 10, base: 1, grow: 1.25, pos: [0, 1.15], links: ['spacious', 'carpenter', 'boats'],
+      desc: '−6% к стоимости жителей за уровень.' },
+    spacious: { name: 'Просторные дома', icon: 'house', max: 10, base: 2, grow: 1.3, pos: [-0.85, 2], links: ['pioneers', 'stock'],
       desc: '+1 место в каждом доме (+2 в усадьбе) за уровень.' },
-    carpenter: { name: 'Плотник', icon: 'planks', max: 5, base: 2, step: 1, pos: [0.85, 2], links: ['roads', 'found'],
-      desc: '−8% к стоимости зданий за уровень.' },
-    roads: { name: 'Дорожник', icon: 'road', max: 5, base: 2, step: 1, pos: [1.4, 2.9], links: ['pavers'],
+    carpenter: { name: 'Плотник', icon: 'planks', max: 10, base: 2, grow: 1.25, pos: [0.85, 2], links: ['roads', 'found'],
+      desc: '−5% к стоимости зданий за уровень.' },
+    roads: { name: 'Дорожник', icon: 'road', max: 10, base: 2, grow: 1.25, pos: [1.4, 2.9], links: ['pavers'],
       desc: 'Ресурсы рядом с дорогой от главного здания добываются быстрее (база +25%). +10% к этому бонусу за уровень.' },
-    boats: { name: 'Быстрые лодки', icon: 'ship', max: 5, base: 1, step: 1, pos: [0, 2.45], links: ['thrift'],
-      desc: 'Новые жители приплывают на 15% быстрее за уровень.' },
-    pioneers: { name: 'Первопроходцы', icon: 'person', max: 3, base: 3, step: 2, pos: [-1.4, 2.9], links: [],
+    boats: { name: 'Быстрые лодки', icon: 'ship', max: 10, base: 1, grow: 1.25, pos: [0, 2.45], links: ['thrift', 'mariners'],
+      desc: 'Новые жители приплывают на 10% быстрее за уровень.' },
+    mariners: { name: 'Мореходы', icon: 'ship', max: 10, base: 2, grow: 1.3, pos: [0.95, 3.85], links: [],
+      desc: 'Плавания с причала: опасность ниже на 5%, добыча больше на 15% за уровень.' },
+    pioneers: { name: 'Первопроходцы', icon: 'person', max: 10, base: 3, grow: 1.3, pos: [-1.4, 2.9], links: [],
       desc: '+1 житель в начале каждого нового острова за уровень.' },
 
-    explore: { name: 'Картограф', icon: 'map', max: 5, base: 1, step: 1, pos: [-1.15, 0], links: ['stock', 'finds'],
-      desc: '−8% к стоимости разведки за уровень.' },
-    stock: { name: 'Запасливость', icon: 'wood', max: 5, base: 1, step: 1, pos: [-2, 0.85], links: ['wind'],
+    explore: { name: 'Картограф', icon: 'map', max: 15, base: 1, grow: 1.22, pos: [-1.15, 0], links: ['stock', 'finds'],
+      desc: '−5% к стоимости разведки за уровень.' },
+    stock: { name: 'Запасливость', icon: 'wood', max: 10, base: 1, grow: 1.3, pos: [-2, 0.85], links: ['wind'],
       desc: '+100% стартовых ресурсов на новом острове за уровень.' },
-    wind: { name: 'Попутный ветер', icon: 'map', max: 3, base: 3, step: 2, pos: [-3, 1.2], links: ['sight'],
+    wind: { name: 'Попутный ветер', icon: 'map', max: 5, base: 3, grow: 1.5, pos: [-3, 1.2], links: ['sight'],
       desc: 'На новом острове сразу открыта ещё одна соседняя область за уровень.' },
-    finds: { name: 'Находки', icon: 'question', max: 5, base: 1, step: 1, pos: [-2, -0.85], links: ['legacy'],
-      desc: 'Каждая открытая область приносит +5 дерева, камня и еды за уровень.' },
+    finds: { name: 'Находки', icon: 'question', max: 20, base: 1, grow: 1.22, pos: [-2, -0.85], links: ['legacy'],
+      desc: 'Каждая открытая область приносит +5 дерева, камня и ягод за уровень.' },
     // Зоркость — сильный навык, поэтому на самом краю паутины (кольцо 4)
     sight: { name: 'Зоркость', icon: 'eye', max: 1, cost: [4], pos: [-3.35, -0.5], links: [],
       desc: 'Сквозь туман соседних областей видны спрятанные ресурсы.' },
-    legacy: { name: 'Наследие', icon: 'star', max: 5, base: 2, step: 2, pos: [-2.1, -1.95], links: ['sight'],
+    legacy: { name: 'Наследие', icon: 'star', max: 20, base: 2, grow: 1.22, pos: [-2.1, -1.95], links: ['sight', 'monument'],
       desc: '+10% очков престижа за уровень.' },
-    spelunk: { name: 'Спелеологи', icon: 'torch', max: 5, base: 2, step: 1, pos: [0.75, -3.05], links: [],
-      desc: 'В катакомбах опасность ниже на 8%, а добыча больше на 15% за уровень.' },
-    trade: { name: 'Торговые связи', icon: 'ingots', max: 3, base: 2, step: 2, pos: [3.15, -1], links: [],
-      desc: 'Рынок берёт на 3% меньше за уровень.' },
-    cook: { name: 'Повара', icon: 'meals', max: 5, base: 2, step: 1, pos: [3, 1.55], links: [],
-      desc: 'Сытые рабочие трудятся ещё на 10% быстрее за уровень.' },
-    thrift: { name: 'Бережливость', icon: 'smoked', max: 5, base: 2, step: 1, pos: [0, 3.5], links: [],
-      desc: 'Жители едят на 8% меньше за уровень.' },
-    found: { name: 'Фундамент', icon: 'house', max: 1, cost: [5], pos: [2.35, 2.25], links: [],
-      desc: 'Новый остров начинается сразу с Хижины (главное здание II).' },
+    monument: { name: 'Величие обелиска', icon: 'star', max: 10, base: 1, grow: 1.3, pos: [-2.45, -3.05], links: [],
+      desc: 'Обелиск даёт ещё +10% очков престижа за уровень.' },
+    spelunk: { name: 'Спелеологи', icon: 'torch', max: 10, base: 2, grow: 1.25, pos: [0.75, -3.05], links: [],
+      desc: 'В катакомбах опасность ниже на 5%, а добыча больше на 15% за уровень.' },
+    trade: { name: 'Торговые связи', icon: 'ingots', max: 4, base: 2, grow: 1.5, pos: [3.15, -1], links: [],
+      desc: 'Рынок берёт на 1% меньше за уровень. Вместе с Ярмаркой комиссия доходит до 0%.' },
+    cook: { name: 'Повара', icon: 'meals', max: 10, base: 2, grow: 1.25, pos: [3, 1.55], links: [],
+      desc: 'Обеды бодрят сильнее: ещё +10% к скорости сытых жителей за уровень.' },
+    thrift: { name: 'Бережливость', icon: 'smoked', max: 10, base: 2, grow: 1.25, pos: [0, 3.5], links: [],
+      desc: 'Жители едят на 5% меньше за уровень.' },
+    found: { name: 'Фундамент', icon: 'house', max: 2, cost: [5, 25], pos: [2.35, 2.25], links: [],
+      desc: 'Новый остров начинается сразу с Хижины, на втором уровне — с Дома старосты.' },
     pavers: { name: 'Мостовщики', icon: 'road', max: 1, cost: [2], pos: [2.5, 3.45], links: [],
       desc: 'Дорога стоит 1 камень за клетку вместо 2.' },
   };
@@ -235,8 +274,8 @@
   G.RING_MULT = [1, 1, 3, 6, 10];
   G.skillCost = function (id, lvl) {
     const s = G.SKILLS[id];
-    const base = s.cost ? s.cost[Math.min(lvl, s.cost.length - 1)] : s.base + s.step * lvl;
-    return Math.round(base * (G.RING_MULT[G.SKILL_RING[id]] || 10));
+    const base = s.cost ? s.cost[Math.min(lvl, s.cost.length - 1)] : s.base * Math.pow(s.grow || 1.2, lvl);
+    return Math.max(1, Math.round(base * (G.RING_MULT[G.SKILL_RING[id]] || 10)));
   };
 
   // Имена областей

@@ -155,19 +155,21 @@
         if (nx < 0 || ny < 0 || nx >= w.W || ny >= w.H) continue;
         set.add(ny * w.W + nx);
       }
-      // главное здание 2×2 перерисовываем целиком, иначе в нём останется «дыра»
-      let hall = false;
-      for (const j of set) if (g.isHallTile(j)) hall = true;
-      if (hall) for (const t of w.hallTiles) set.add(t);
+      // постройки 2×2 (главное здание, обелиск) перерисовываем целиком, иначе останется «дыра»
+      const bigs = new Set();
+      for (const j of [...set]) {
+        const a = g.anchorOf(j), b = g.bldAt.get(a);
+        if (b && (b.t === 'hall' || G.BUILDINGS[b.t].size === 2)) { bigs.add(a); for (const t of g.tilesOf(a, b)) set.add(t); }
+      }
       for (const j of set) {
         const jx = (j % w.W) * TS, jy = ((j / w.W) | 0) * TS;
         ctx.clearRect(jx, jy, TS, TS);
         ctx.drawImage(this.staticC, jx, jy, TS, TS, jx, jy, TS, TS);
         if (g.roads[j]) this.drawRoad(ctx, j);
         const b = g.bldAt.get(j);
-        if (b && b.t !== 'hall') this.drawBuilding(ctx, j, b);
+        if (b && !bigs.has(j)) this.drawBuilding(ctx, j, b);
       }
-      if (hall) this.drawBuilding(ctx, w.hall, g.bldAt.get(w.hall));
+      for (const a of bigs) this.drawBuilding(ctx, a, g.bldAt.get(a));
     },
 
     centerOnHall() {
@@ -349,8 +351,10 @@
 
       this.drawWater(ctx, dt, tx0, ty0, tx1, ty1);
       this.drawWorkFx(ctx, dt);
+      this.drawShips(ctx);
       this.drawPeople(ctx);
       this.drawKing(ctx);
+      this.drawMonster(ctx, dt);
 
       ctx.drawImage(this.fogC, 0, 0);
       this.drawRevealAnims(ctx, dt);
@@ -397,11 +401,21 @@
       }
       for (const [i, b] of g.bldAt) {
         const x = (i % w.W) * TS, y = ((i / w.W) | 0) * TS;
+        const sz = G.BUILDINGS[b.t].size === 2 ? 2 * TS : TS;
         if (!b.on) {
           // нет дороги к главному зданию — постройка не работает
           ctx.fillStyle = 'rgba(0,0,0,0.5)';
-          ctx.fillRect(x, y, TS, TS);
+          ctx.fillRect(x, y, sz, sz);
           ctx.drawImage(G.SPR.mk_noroad, x - 1, y - 2);
+        }
+        if (b.t === 'pier') {
+          const sh = g.shipAt(i);
+          if (sh) {
+            ctx.fillStyle = '#0b0b0b';
+            ctx.fillRect(x + 1, y + 15, 14, 3);
+            ctx.fillStyle = '#6fb0ee';
+            ctx.fillRect(x + 2, y + 16, Math.round(12 * (1 - sh.t / sh.dur)), 1);
+          }
         }
         if (b.w) face(x, y);
         if (b.w && b.on && !b.stalled && (b.t === 'kitchen' || b.t === 'mine' || b.t === 'sawmill' || b.t === 'mason')) {
@@ -462,6 +476,70 @@
       if (k.moving) frame = Math.abs(Math.floor(k.t * 7)) % 2;
       else if (k.mode === 'scout') frame = 2 + (Math.abs(Math.floor(k.t * 1.6)) % 2);
       G.drawKing(ctx, Math.round(k.x), Math.round(k.y), frame, k.flip);
+    },
+
+    // корабль у причала: стоит рядом, в плавании уходит за край карты и возвращается
+    shipRoute(i) {
+      const w = G.Game.w, W = w.W, x = i % W, y = (i / W) | 0;
+      let sx = x, sy = y;
+      for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < W && ny < w.H && !w.land[ny * W + nx]) { sx = nx; sy = ny; break; }
+      }
+      let dx = sx - x, dy = sy - y;
+      if (!dx && !dy) dy = 1;
+      const len = Math.hypot(dx, dy);
+      dx /= len; dy /= len;
+      let ex = sx, ey = sy;
+      for (let k = 0; k < 200 && ex > -2 && ey > -2 && ex < W + 1 && ey < w.H + 1; k++) { ex += dx; ey += dy; }
+      return { sx: sx * TS, sy: sy * TS, ex: ex * TS, ey: ey * TS, flip: dx < 0 };
+    },
+    drawShips(ctx) {
+      const g = G.Game;
+      const lerp = (a, b, t) => a + (b - a) * G.clamp(t, 0, 1);
+      for (const [i, b] of g.bldAt) {
+        if (b.t !== 'pier') continue;
+        const sh = g.s.ships.find((v) => v.i === i);
+        const r = this.shipRoute(i);
+        const bob = Math.sin(this.time * 2 + i) > 0 ? 0 : 1;
+        if (!sh) { this.drawShip(ctx, 'ship', r.sx, r.sy + bob, !r.flip); continue; }
+        let f, spr = 'ship', x, y, flip = r.flip;
+        if (sh.t > 0) {
+          f = 1 - sh.t / sh.dur;
+          if (f < 0.15) { x = lerp(r.sx, r.ex, f / 0.15); y = lerp(r.sy, r.ey, f / 0.15); }
+          else if (f > 0.85 && sh.fate !== 'lost') {
+            if (sh.fate === 'pirates') spr = 'ship_pirate';
+            x = lerp(r.ex, r.sx, (f - 0.85) / 0.15); y = lerp(r.ey, r.sy, (f - 0.85) / 0.15); flip = !flip;
+          } else continue;
+        } else {
+          // пираты постояли у причала и уходят
+          spr = 'ship_pirate';
+          const t = (sh.leave || 0) - 2;
+          x = lerp(r.sx, r.ex, t / 6); y = lerp(r.sy, r.ey, t / 6);
+        }
+        this.drawShip(ctx, spr, x, y + bob, flip);
+      }
+    },
+    drawShip(ctx, spr, x, y, flip) {
+      const img = G.SPR[spr];
+      if (flip) { ctx.save(); ctx.translate(Math.round(x) + 16, Math.round(y)); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0); ctx.restore(); }
+      else ctx.drawImage(img, Math.round(x), Math.round(y));
+    },
+
+    // чудовище бежит по пути от руин к морю
+    drawMonster(ctx, dt) {
+      const m = G.Game.s.monster;
+      if (!m) return;
+      const w = G.Game.w, W = w.W;
+      const k = Math.min(m.path.length - 1, Math.floor(m.pos)), f = m.pos - k;
+      const a = m.path[k], b = m.path[Math.min(m.path.length - 1, k + 1)];
+      const x = ((a % W) + ((b % W) - (a % W)) * f) * TS, y = (((a / W) | 0) + (((b / W) | 0) - ((a / W) | 0)) * f) * TS;
+      const flip = (b % W) < (a % W);
+      const spr = Math.floor(this.time * 8) % 2 ? 'monster2' : 'monster';
+      if (Math.random() < dt * 20) this.sparks.push({ x: x + 4 + Math.random() * 8, y: y + 14, t: 0, life: 0.5, vy: -6, c: '#5e5c58' });
+      const shake = Math.sin(this.time * 40) > 0 ? 1 : 0;
+      if (flip) { ctx.save(); ctx.translate(Math.round(x) + 16, Math.round(y) - shake); ctx.scale(-1, 1); ctx.drawImage(G.SPR[spr], 0, 0); ctx.restore(); }
+      else ctx.drawImage(G.SPR[spr], Math.round(x), Math.round(y) - shake);
     },
 
     drawRevealAnims(ctx, dt) {
@@ -568,28 +646,36 @@
         this.outline(ctx, w.hallX, w.hallY, tool === 'demolish' ? 'rgba(238,90,82,0.35)' : 'rgba(242,240,234,0.6)', 2);
         return;
       }
+      if (g.big.has(i) && (tool === 'hand' || tool === 'demolish')) {
+        const a = g.big.get(i);
+        this.outline(ctx, a % w.W, (a / w.W) | 0, tool === 'demolish' ? '#ee5a52' : 'rgba(242,240,234,0.6)', 2);
+        if (tool === 'demolish') this.label = { x: a % w.W, y: (a / w.W) | 0, parts: [{ text: G.L('Снести', 'Demolish'), bad: true }] };
+        return;
+      }
       if (tool === 'hand') {
         const k = w.nodeAt[i], b = g.bldAt.get(i);
         let pair = -1;
+        if (b && b.t === 'pier') { this.outline(ctx, x, y, '#f2f0ea'); return; }
         if (b && b.node >= 0) pair = w.nodes[b.node].i;
         else if (k >= 0) pair = g.claimedBy(k);
         if (pair >= 0) this.dashLine(ctx, i, pair);
         if (k >= 0 || (b && G.BUILDINGS[b.t].worker)) this.outline(ctx, x, y, '#f2f0ea');
         else this.outline(ctx, x, y, 'rgba(242,240,234,0.35)');
       } else if (tool === 'demolish') {
-        const can = g.roads[i] || (g.bldAt.has(i) && g.bldAt.get(i).t !== 'hall');
+        const bb = g.bldAtTile(i), can = g.roads[i] || (bb && bb.t !== 'hall');
         this.outline(ctx, x, y, can ? '#ee5a52' : 'rgba(238,90,82,0.35)');
         if (can) this.label = { x, y, parts: [{ text: G.L('Снести', 'Demolish'), bad: true }] };
       } else if (def) {
         const chk = g.canBuild(tool, i);
+        const sz = def.size === 2 ? 2 : 1;
         ctx.globalAlpha = 0.65;
         ctx.drawImage(G.SPR[tool], x * TS, y * TS);
         ctx.globalAlpha = 1;
         if (!chk.ok) {
           ctx.fillStyle = 'rgba(238,90,82,0.3)';
-          ctx.fillRect(x * TS, y * TS, TS, TS);
+          ctx.fillRect(x * TS, y * TS, TS * sz, TS * sz);
         }
-        this.outline(ctx, x, y, chk.ok ? '#f2f0ea' : '#ee5a52');
+        this.outline(ctx, x, y, chk.ok ? '#f2f0ea' : '#ee5a52', sz);
         // цена прямо у курсора; если мешает не цена — короткая причина
         this.label = { x, y, parts: chk.ok || chk.cost ? this.costParts(g.costOf(tool)) : [{ text: chk.reason, bad: true }] };
       }
@@ -692,9 +778,10 @@
             ctx.font = `600 ${Math.round(14 * dpr)}px "Rubik", system-ui, sans-serif`;
             ctx.textAlign = 'center';
             ctx.fillStyle = '#000';
-            ctx.fillText(Math.floor(prog) + ' / ' + cost, sx + dpr, by + bh + 17 * dpr + dpr);
+            const txt = Math.floor(prog) + ' / ' + cost + G.L(' с', ' s');
+            ctx.fillText(txt, sx + dpr, by + bh + 17 * dpr + dpr);
             ctx.fillStyle = '#f2f0ea';
-            ctx.fillText(Math.floor(prog) + ' / ' + cost, sx, by + bh + 17 * dpr);
+            ctx.fillText(txt, sx, by + bh + 17 * dpr);
           }
         }
       }

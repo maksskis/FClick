@@ -24,8 +24,8 @@
       const nodes = G.Game.w.regionNodes[rid].map((k) => G.Game.w.nodes[k].type);
       const found = [...new Set(nodes)].map((t) => G.NODES[t].name.toLowerCase());
       const ic = (n) => `<img class="ic" src="${G.ICON_URL[n]}">`;
-      const bonus = finds ? ` · ${G.L('находки', 'finds')}: ${ic('ic_wood')}+${finds} ${ic('ic_stone')}+${finds} ${ic('ic_food')}+${finds}` : '';
-      G.UI.toast(`${G.L('Открыта область', 'Area revealed:')} «${reg.name}»${found.length ? ': ' + found.join(', ') : ''}${auto ? G.L(' (дозорные)', ' (lookouts)') : ''}${bonus}`);
+      const bonus = finds ? ` · ${G.L('находки', 'finds')}: ${ic('ic_wood')}+${finds} ${ic('ic_stone')}+${finds} ${ic('ic_berries')}+${finds}` : '';
+      G.UI.toast(`${G.L('Открыта область', 'Area revealed:')} «${reg.name}»${found.length ? ': ' + found.join(', ') : ''}${bonus}`);
     });
     G.on('tile', (i) => R.redrawTile(i));
     G.on('roadsVisual', () => { if (R.worldC) R.redrawAll(); });
@@ -82,17 +82,63 @@
         if (!G.offline) G.Audio.coin();
         G.UI.event({
           title: e.final ? G.L('Катакомбы: сокровищница!', 'Catacombs: the treasury!') : G.L(`Катакомбы · ярус ${e.depth} из ${e.max}`, `Catacombs · level ${e.depth} of ${e.max}`),
-          text: e.final ? G.L('Житель дошёл до самого дна и нашёл сокровищницу. Едва он выбрался, своды рухнули — от катакомб остались развалины.', 'The settler reached the very bottom and found the treasury. As soon as they got out, the vaults collapsed, leaving only ruins.') : pick(WIN),
+          text: e.final ? G.L('Житель дошёл до самого дна и нашёл сокровищницу. Едва он выбрался, своды рухнули — от катакомб остались развалины.', 'The settler reached the very bottom and found the treasury. As soon as they got out, the vaults collapsed, leaving only ruins.')
+            : pick(WIN) + (e.roar ? ' ' + G.L('Из глубины донёсся тяжёлый рёв — там кто-то живёт.', 'A heavy roar came from the depths: something lives down there.') : ''),
           loot: parts + (e.relic ? ` <span class="cost">${ic('ic_star')}+1 ${G.L('реликвия', 'relic')}</span>` : ''),
         });
         R.addFloat(n.x * TS + 8, n.y * TS, '', { parts: Object.keys(e.loot).map((r) => ({ icon: 'ic_' + r, text: '+' + e.loot[r] })), size: 17, life: 2 });
       } else {
         if (!G.offline) G.Audio.error();
-        G.UI.event({ title: G.L(`Катакомбы · ярус ${e.depth} из ${e.max}`, `Catacombs · level ${e.depth} of ${e.max}`), text: pick(LOSE), loot: `<span class="cost bad">${ic('ic_person')}−1 ${G.L('житель', 'settler')}</span>`, kind: 'bad' });
+        const text = e.monster ? G.L('В темноте шевельнулось что-то огромное. Чудовище утащило жителя в глубину.', 'Something huge moved in the dark. The monster dragged the settler into the depths.') : pick(LOSE);
+        G.UI.event({ title: G.L(`Катакомбы · ярус ${e.depth} из ${e.max}`, `Catacombs · level ${e.depth} of ${e.max}`), text, loot: `<span class="cost bad">${ic('ic_person')}−1 ${G.L('житель', 'settler')}</span>`, kind: 'bad' });
         R.addFloat(n.x * TS + 8, n.y * TS, G.L('не вернулся', 'lost'), { size: 17, color: '#ee7a72', life: 2 });
       }
     });
     G.on('caveGone', (k) => { R.collapseFx(k); G.Audio.build(); });
+    // чудовище из руин
+    G.on('monster', ({ k }) => {
+      if (G.offline) return;
+      G.Audio.error();
+      const n = G.Game.w.nodes[k];
+      R.centerOnTile(n.x, n.y);
+      G.UI.event({ title: G.L('Чудовище на свободе!', 'The monster is loose!'), kind: 'bad',
+        text: G.L('Обрушение разбудило того, кто спал в глубине. Чудовище вырвалось из руин и бежит к морю, сметая всё на пути. Главное здание оно обходит.', 'The collapse woke whatever slept in the depths. The monster burst out of the ruins and runs to the sea, crushing everything in its way. It goes around the main building.') });
+    });
+    G.on('monsterHit', ({ tile, kills, wrecked }) => {
+      const w = G.Game.w, x = tile % w.W, y = (tile / w.W) | 0;
+      puff(x, y);
+      if (G.offline) return;
+      G.Audio.build();
+      const parts = [];
+      if (wrecked) parts.push({ text: G.L(`−${wrecked} пост.`, `−${wrecked} bld`) });
+      if (kills) parts.push({ icon: 'ic_person', text: '−' + kills });
+      R.addFloat(x * TS + 8, y * TS, '', { parts, size: 16, color: '#ee7a72', life: 1.8 });
+    });
+    G.on('monsterGone', ({ kills, wrecked }) => {
+      if (G.offline) return;
+      G.UI.event({ title: G.L('Чудовище ушло в море', 'The monster went into the sea'), kind: kills || wrecked ? 'bad' : '',
+        text: G.L(`С плеском оно скрылось в волнах. Разрушено построек: ${wrecked}, погибло жителей: ${kills}.`, `It vanished into the waves with a splash. Buildings destroyed: ${wrecked}, settlers lost: ${kills}.`) });
+    });
+    // корабль с причала вернулся (или нет)
+    G.on('ship', (e) => {
+      const lootHtml = (o) => Object.keys(o).map((r) => `<span class="cost">${ic('ic_' + r)}+${G.fmt(o[r])}</span>`).join(' ');
+      if (e.kind === 'pirates') {
+        if (!G.offline) G.Audio.error();
+        G.UI.event({ title: G.L('Пираты!', 'Pirates!'), kind: 'bad',
+          text: G.L(`К причалу подошёл не ваш корабль, а пиратский. Команда (${e.crew} чел.) не вернулась, а пираты унесли половину всех запасов и ушли в море.`, `It was not your ship at the pier but a pirate one. The crew (${e.crew}) never returned, and the pirates took half of all your supplies and sailed away.`),
+          loot: Object.keys(e.stolen).map((r) => `<span class="cost bad">${ic('ic_' + r)}−${G.fmt(e.stolen[r])}</span>`).join(' ') });
+      } else if (e.kind === 'lost') {
+        if (!G.offline) G.Audio.error();
+        G.UI.event({ title: G.L('Корабль не вернулся', 'The ship did not return'), kind: 'bad',
+          text: G.L('Прошли все сроки, но горизонт пуст. Шторм, рифы или морской змей — никто не узнает.', 'The time is long past, but the horizon is empty. A storm, a reef or a sea serpent: nobody will ever know.'),
+          loot: `<span class="cost bad">${ic('ic_person')}−${e.crew}</span>` });
+      } else {
+        if (!G.offline) G.Audio.coin();
+        G.UI.event({ title: G.L('Корабль вернулся!', 'The ship is back!'),
+          text: e.dead ? G.L(`Трюм полон, но море взяло своё: не вернулись ${e.dead} из ${e.crew}.`, `The hold is full, but the sea took its toll: ${e.dead} of ${e.crew} did not return.`) : G.L('Вся команда дома, трюм полон добычи.', 'The whole crew is home, and the hold is full of loot.'),
+          loot: lootHtml(e.loot) + (e.dead ? ` <span class="cost bad">${ic('ic_person')}−${e.dead}</span>` : '') });
+      }
+    });
     G.on('colonized', () => setTimeout(() => G.UI.askVoyage(true), 900));
 
     G.Game.s = G.Game.freshState();
@@ -161,13 +207,21 @@
     if (rid < 0) { R.addFloat(wx, wy, G.L('Открытое море', 'Open sea'), { color: '#9a9893', size: 13 }); return; }
     if (!g.s.revealed[rid]) {
       const r = g.exploreClick(rid);
+      if (!r.ok && r.reason === 'fast') {
+        // король не успевает за слишком частыми кликами
+        if (performance.now() - (clickTile.slowAt || 0) > 700) {
+          clickTile.slowAt = performance.now();
+          R.addFloat(wx, wy, G.L('Не так быстро!', 'Not so fast!'), { color: '#9a9893', size: 13, life: 0.8 });
+        }
+        return;
+      }
       if (!r.ok) { R.addFloat(wx, wy, G.L('Слишком далеко', 'Too far'), { color: '#9a9893', size: 14 }); G.Audio.error(); return; }
       if (!r.revealed) g.kingScout(rid, x, y);
       if (r.crit) {
-        R.addFloat(wx, wy - 4, G.L('КРИТ +', 'CRIT +') + r.amt, { size: 24, life: 1.3 });
+        R.addFloat(wx, wy - 4, G.L(`КРИТ −${r.amt} с`, `CRIT −${r.amt} s`), { size: 22, life: 1.3 });
         G.Audio.crit();
       } else {
-        R.addFloat(wx, wy, '+' + r.amt, { size: 18 });
+        R.addFloat(wx, wy, G.L(`−${r.amt} с`, `−${r.amt} s`), { size: 17 });
         G.Audio.click();
       }
       for (let k = 0; k < (r.crit ? 14 : 5); k++) {
@@ -189,6 +243,7 @@
       }
       const b = g.bldAtTile(i);
       if (b && b.t === 'market') { G.Audio.tick(); G.UI.openMarket(i); return; }
+      if (b && b.t === 'pier') { G.Audio.tick(); G.UI.openPier(g.anchorOf(i)); return; }
       // пустая земля, дорога или вода — король идёт туда
       if (!b && g.kingGoto(wx, wy)) { G.Audio.tick(); return; }
       if (b && G.BUILDINGS[b.t].worker) {
@@ -213,6 +268,7 @@
       if (!r.ok) return err(r.reason);
       G.Audio.build();
       puff(x, y);
+      if (G.BUILDINGS[tool].size === 2) { puff(x + 1, y); puff(x, y + 1); puff(x + 1, y + 1); }
       R.addCostFloat(x * TS + 8, y * TS + 2, cost);
     }
   }
@@ -387,7 +443,7 @@
         if (e.key === 'Enter') { const b = document.querySelector('#modal.show .btn.primary'); if (b) { e.preventDefault(); b.click(); } }
         return;
       }
-      const map = { '1': 'hand', '2': 'road', '3': 'house', '4': 'sawmill', '5': 'mason', '6': 'kitchen', '7': 'mine', m: 'market', 'ь': 'market', k: 'smokehouse', 'л': 'smokehouse', f: 'forge', 'а': 'forge', '8': 'manor', '9': 'tower', '0': 'obelisk', x: 'demolish', 'ч': 'demolish' };
+      const map = { '1': 'hand', '2': 'road', '3': 'house', '4': 'sawmill', '5': 'mason', '6': 'kitchen', '7': 'mine', m: 'market', 'ь': 'market', k: 'smokehouse', 'л': 'smokehouse', f: 'forge', 'а': 'forge', p: 'pier', 'з': 'pier', '8': 'manor', '9': 'tower', '0': 'obelisk', x: 'demolish', 'ч': 'demolish' };
       const k = e.key.toLowerCase();
       if (map[k]) { G.UI.setTool(map[k]); return; }
       if (e.key === 'Escape') { if (R.roadStart >= 0) cancelRoad(); else G.UI.setTool('hand'); return; }

@@ -10,8 +10,35 @@
     return a[Math.min(a.length - 1, Math.floor(a.length * p))];
   }
 
+  // форма острова: «расстояние до сердцевины» в нормированных координатах (−1…1);
+  // около 1 — берег, больше — море
+  const SHAPES = {
+    round: (nx, ny) => Math.hypot(nx, ny),
+    // круг, из которого «откусан» соседний круг
+    crescent: (nx, ny) => {
+      const r = Math.hypot(nx, ny), inner = Math.hypot(nx - 0.42, ny) / 0.6;
+      return r + Math.max(0, 1 - inner) * 1.5;
+    },
+    // два острова с перешейком
+    twin: (nx, ny) => {
+      const a = Math.hypot((nx + 0.48) / 0.56, ny / 0.85), b = Math.hypot((nx - 0.48) / 0.56, ny / 0.85);
+      const bridge = Math.abs(ny) / 0.3 + 0.25;
+      return Math.min(a, b, Math.abs(nx) < 0.5 ? bridge : 9) * 0.85;
+    },
+    // кольцо суши вокруг лагуны
+    atoll: (nx, ny) => Math.abs(Math.hypot(nx, ny) - 0.6) / 0.3,
+    // берег в глубоких заливах
+    fjord: (nx, ny, x, y, sF) => Math.hypot(nx, ny) + (G.fbm(x / 4.5, y / 4.5, sF, 3) - 0.5) * 1.1,
+    // лучи-полуострова
+    star: (nx, ny, x, y, sF, rot) => {
+      const r = Math.hypot(nx, ny), a = Math.atan2(ny, nx);
+      return r * (1 - 0.34 * Math.cos(5 * a + rot));
+    },
+  };
+
   G.generateWorld = function (seed) {
-    const W = G.MAP_W, H = G.MAP_H, N = W * H;
+    const type = G.islandType(seed);
+    const W = type.W, H = type.H, N = W * H;
     const rnd = G.mulberry32(seed);
     const sE = Math.floor(rnd() * 1e9), sM = Math.floor(rnd() * 1e9), sR = Math.floor(rnd() * 1e9);
     const idx = (x, y) => y * W + x;
@@ -20,20 +47,28 @@
     // --- рельеф
     const elev = new Float32Array(N), moist = new Float32Array(N);
     const ox = rnd() * 0.3 - 0.15, oy = rnd() * 0.3 - 0.15;
+    // поворот формы (полумесяц, двойной, звезда смотрят в разные стороны)
+    const rot = rnd() * Math.PI * 2, cr = Math.cos(rot), sr = Math.sin(rot);
+    const flip = rnd() < 0.5 ? -1 : 1;
+    const sF = Math.floor(rnd() * 1e9);
+    const shape = SHAPES[type.shape] || SHAPES.round;
+    const turn = type.shape === 'crescent' || type.shape === 'star';
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
-        const nx = (x + 0.5) / W * 2 - 1 + ox, ny = (y + 0.5) / H * 2 - 1 + oy;
-        const d = Math.sqrt(nx * nx + ny * ny);
+        let nx = (x + 0.5) / W * 2 - 1 + ox, ny = (y + 0.5) / H * 2 - 1 + oy;
+        if (turn) { const tx = nx * cr - ny * sr, ty = nx * sr + ny * cr; nx = tx; ny = ty; }
+        else if (type.shape === 'twin') ny *= flip;
+        const d = shape(nx, ny, x, y, sF, rot);
         const n = G.fbm(x / 13, y / 13, sE, 4);
         const edge = Math.max(Math.abs((x + 0.5) / W * 2 - 1), Math.abs((y + 0.5) / H * 2 - 1));
-        let e = n * 0.85 + 0.3 - d * d * 0.75;
+        let e = n * 0.85 * (type.rough || 1) + 0.3 - d * d * 0.75;
         if (edge > 0.86) e -= (edge - 0.86) * 4; // никакой суши у края карты
         elev[idx(x, y)] = e;
         moist[idx(x, y)] = G.fbm(x / 8 + 50, y / 8 + 50, sM, 3);
       }
     }
 
-    const landThr = percentile(elev, 0.56);
+    const landThr = percentile(elev, 1 - type.land);
     let land = new Uint8Array(N);
     for (let i = 0; i < N; i++) land[i] = elev[i] > landThr ? 1 : 0;
 
@@ -122,7 +157,7 @@
     // --- типы клеток
     const landE = [], landM = [];
     for (let i = 0; i < N; i++) if (land[i]) { landE.push(elev[i]); landM.push(moist[i]); }
-    const mountThr = percentile(landE, 0.93), hillThr = percentile(landE, 0.8), forestThr = percentile(landM, 0.62);
+    const mountThr = percentile(landE, type.mountains ? 0.82 : 0.93), hillThr = percentile(landE, type.mountains ? 0.6 : 0.8), forestThr = percentile(landM, 0.62);
     const tiles = new Uint8Array(N);
     for (let i = 0; i < N; i++) {
       if (!land[i]) { tiles[i] = distLand[i] <= 2 ? T.SHALLOW : T.DEEP; continue; }
@@ -329,12 +364,14 @@
     // остальное — по всему острову, вдали от старта
     const away = (i) => chebH(i) > 5;
     const allOf = (pred) => { const a = []; for (let i = 0; i < N; i++) if (region[i] >= 0 && away(i) && pred(i)) a.push(i); return a; };
+    // число точек растёт с размером суши; ископаемых у каждого острова своя доля
+    const mineral = type.mineral * (0.75 + rnd() * 0.5);
     const want = {
-      gold: 3 + (rnd() < 0.5 ? 1 : 0),
-      tree: Math.max(5, Math.round(landCount / 170)),
-      stone: Math.max(4, Math.round(landCount / 240)),
-      berry: Math.max(4, Math.round(landCount / 240)),
-      fish: Math.max(3, Math.round(landCount / 320)),
+      gold: Math.max(2, Math.round((landCount / 330) * mineral)),
+      tree: Math.max(5, Math.round(landCount / 150)),
+      stone: Math.max(3, Math.round((landCount / 220) * mineral)),
+      berry: Math.max(4, Math.round(landCount / 220)),
+      fish: Math.max(3, Math.round(landCount / 300)),
     };
     const prefer = {
       gold: [(i) => tiles[i] === T.HILL && adjacentTo(i, T.MOUNTAIN), (i) => tiles[i] === T.MOUNTAIN || tiles[i] === T.HILL, (i) => land[i]],
@@ -353,9 +390,10 @@
       }
     }
 
-    // катакомбы: 2–3 входа в скалах, далеко от старта (последними — индексы прочих точек не меняются)
+    // катакомбы: входы в скалах, далеко от старта; чем больше остров, тем их больше
+    // (последними — индексы прочих точек не меняются)
     {
-      let left = 2 + (rnd() < 0.5 ? 1 : 0);
+      let left = Math.max(2, Math.round((landCount / 280) * type.caves * (0.8 + rnd() * 0.4)));
       const far = (i) => chebH(i) > 7;
       for (const spacing of [5, 3, 1]) {
         for (const pred of [(i) => tiles[i] === T.MOUNTAIN || tiles[i] === T.HILL, (i) => land[i]]) {
@@ -365,7 +403,12 @@
       }
     }
 
-    for (const n of nodes) if (n.type === 'cave') n.maxDepth = 2 + Math.floor(rnd() * 4);
+    // глубина 2–10 ярусов; в некоторых катакомбах спит чудовище
+    for (const n of nodes) {
+      if (n.type !== 'cave') continue;
+      n.maxDepth = 2 + Math.floor(rnd() * 9);
+      n.monster = rnd() < G.BAL.caveMonster;
+    }
 
     // место для работника у рыбного места — соседняя клетка суши
     for (const n of nodes) {
@@ -391,7 +434,7 @@
     for (let k = 0; k < nodes.length; k++) regionNodes[nodes[k].region].push(k);
 
     return {
-      seed, W, H, tiles, land, elev, region, regions, nodes, nodeAt, regionNodes,
+      seed, W, H, type, mineral, landCount, tiles, land, elev, region, regions, nodes, nodeAt, regionNodes,
       hall, hallTiles, hallX: hall % W, hallY: (hall / W) | 0, startRegion, distLand,
     };
   };

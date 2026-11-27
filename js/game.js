@@ -3,15 +3,20 @@
   const G = (window.G = window.G || {});
   const B = G.BAL;
   const SAVE_KEY = 'fclick_save_v1';
-  const SAVE_V = 3; // v3: главное здание 2×2 — остров из старой версии не совместим (престиж сохраняется)
+  const SAVE_V = 4; // v4: еда по видам, 10 видов острова — остров из старой версии не совместим (престиж сохраняется)
 
   // --- простая шина событий
   const handlers = {};
   G.on = (n, f) => (handlers[n] = handlers[n] || []).push(f);
   G.emit = (n, d) => (handlers[n] || []).forEach((f) => f(d));
 
-  const RES_SKILL = { wood: 'lumber', stone: 'quarry', gold: 'prospector', food: 'fishing' };
-  const RES_UP = { wood: 'axes', stone: 'picks', gold: 'sieve', food: 'nets' };
+  const RES_SKILL = { wood: 'lumber', stone: 'quarry', gold: 'prospector', berries: 'fishing', fish: 'fishing' };
+  const RES_UP = { wood: 'axes', stone: 'picks', gold: 'sieve', berries: 'baskets', fish: 'nets' };
+  const emptyRes = () => { const r = {}; for (const k of G.RES_ORDER) r[k] = 0; return r; };
+  // в каком порядке жители едят: сначала обеды (они бодрят), потом рыбу и ягоды
+  const EAT_ORDER = ['meals', 'smoked', 'fish', 'berries'];
+  // чем платят за жителя: сначала простой едой, обеды — в последнюю очередь
+  const PAY_ORDER = ['berries', 'fish', 'smoked', 'meals'];
   // скидка округляется вниз — иначе на дешёвых вещах (10 → 9,2 → 10) её не видно
   const discount = (v, k) => (k < 1 ? Math.max(1, Math.floor(v * k)) : Math.ceil(v));
 
@@ -19,29 +24,40 @@
     w: null, // мир (генерируется из seed)
     s: null, // сохраняемое состояние
     roads: null, roadConn: null, bldAt: new Map(), nodeW: null, hallSet: new Set(),
-    cap: 0, workers: 0, towers: 0, obelisks: 0,
-    rates: {}, acc: {}, accT: 0, fed: 0, fedNow: false, hungry: false,
+    cap: 0, workers: 0, towers: 0, obelisks: 0, big: new Map(), clickTokens: 6,
+    rates: {}, acc: {}, accT: 0, fed: 0, mealShare: 0, hungry: false,
     flows: {}, flowAcc: {}, // разбивка доходов и расходов по источникам
     people: [],
 
     // ---------- навыки и множители
     skill(id) { return (this.s && this.s.prestige.skills[id]) || 0; },
+    // клик по туману сокращает разведку на столько секунд
     clickPower() { return 1 + this.s.pick + this.skill('click') + this.skill('start'); },
-    critChance() { return 0.04 * this.skill('crit'); },
-    critMult() { return B.critMult + 3 * this.skill('temper'); },
-    autoRate() { return this.towers * G.BUILDINGS.tower.autoclick + 0.5 * this.skill('tireless'); },
+    critChance() { return 0.03 * this.skill('crit'); },
+    critMult() { return B.critMult + 2 * this.skill('temper'); },
+    // король разведывает сам: секунд разведки в секунду (+ башни и «Неутомимость»)
+    autoRate() { return B.kingRate + this.towers * G.BUILDINGS.tower.autoclick + 0.5 * this.skill('tireless'); },
     up(id) { return (this.s && this.s.up && this.s.up[id]) || 0; },
-    prodMult(res) { return (1 + 0.1 * this.skill('prod')) * (1 + 0.25 * this.skill(RES_SKILL[res])) * (1 + 0.2 * this.up(RES_UP[res])); },
-    processMult() { return (1 + 0.2 * this.skill('masters')) * (1 + 0.15 * this.up('carts')); },
-    roadBonus() { return B.roadBonus + 0.1 * this.skill('roads') + 0.1 * this.up('pavement'); },
-    foodPerResident() { return B.foodPerResident * (1 - 0.1 * this.up('cellars')) * (1 - 0.08 * this.skill('thrift')); },
-    marketFee() { return Math.max(0.04, B.marketFee - 0.04 * this.up('fair') - 0.03 * this.skill('trade')); },
-    fedMult() { return (this.fedNow ? 1 + B.fedBonus + 0.1 * this.skill('cook') : 1) * (this.hungry ? B.hungerMult : 1); },
+    upPct(id) { const d = G.UPGRADES[id]; return d ? (d.pct / 100) * this.up(id) : 0; },
+    prodMult(res) { return (1 + 0.1 * this.skill('prod')) * (1 + 0.25 * this.skill(RES_SKILL[res])) * (1 + this.upPct(RES_UP[res])); },
+    processMult(type) {
+      const hot = type === 'mine' || type === 'forge' ? 1 + this.upPct('bellows') : 1;
+      return (1 + 0.2 * this.skill('masters')) * (1 + this.upPct('carts')) * hot;
+    },
+    roadBonus() { return B.roadBonus + 0.1 * this.skill('roads') + this.upPct('pavement'); },
+    foodPerResident() { return B.foodPerResident * (1 + this.upPct('cellars')) * Math.pow(0.95, this.skill('thrift')); },
+    marketFee() { return Math.max(0, B.marketFee + this.upPct('fair') - 0.01 * this.skill('trade')); },
+    // сытость — доля обедов в еде жителей: все обеды → +50% (и больше с «Поварами»)
+    fedBonus() { return B.fedBonus + 0.1 * this.skill('cook'); },
+    fedMult() { return (1 + this.fedBonus() * this.fed) * (this.hungry ? B.hungerMult : 1); },
+    foodTotal() { let v = 0; for (const r of G.FOOD) v += (this.s.res[r] || 0) * G.FOOD_VALUE[r]; return v; },
+    foodRate() { let v = 0; for (const r of G.FOOD) v += (this.rates[r] || 0) * G.FOOD_VALUE[r]; return v; },
+    have(r) { return r === 'food' ? this.foodTotal() : this.s.res[r] || 0; },
     hallDef(lvl) { return G.HALL[(lvl || this.s.hallLvl) - 1]; },
     hallName() { return this.hallDef().name; },
     // жители приходят сами раз в минуту (быстрее с «Быстрыми лодками» и маяком)
     autoInterval() { return 2 * this.arrivalTime(); },
-    arrivalTime() { return Math.max(5, B.arrivalTime * (1 - 0.15 * this.skill('boats')) * (1 - 0.15 * this.up('lighthouse'))); },
+    arrivalTime() { return Math.max(5, B.arrivalTime * Math.pow(0.9, this.skill('boats')) * (1 - this.upPct('lighthouse'))); },
     capOf(t) {
       if (t === 'hall') return this.hallDef().cap + this.skill('pioneers');
       if (t === 'house') return G.BUILDINGS.house.cap + this.skill('spacious');
@@ -51,23 +67,25 @@
     costOf(type) {
       const c = G.BUILDINGS[type].cost || {};
       if (type === 'road') return { stone: Math.max(1, c.stone - this.skill('pavers')) };
-      const k = 1 - 0.08 * this.skill('carpenter');
+      const k = 1 - 0.05 * this.skill('carpenter');
       const out = {};
       for (const r in c) out[r] = discount(c[r], k);
       return out;
     },
+    // цена жителя в еде: растёт плавно (10 + 0.3·n²), платится любой едой
     callCost() {
-      const k = 1 - 0.08 * this.skill('settle');
-      const n = this.s.pop + this.s.queue.length;
-      return discount(B.callBase * Math.pow(B.callGrowth, Math.max(0, n - B.startPop)), k);
+      const k = 1 - 0.06 * this.skill('settle');
+      const n = Math.max(0, this.s.pop + this.s.queue.length - B.startPop);
+      return discount(B.callBase + B.callQuad * n * n, k);
     },
     pickCost() { return Math.ceil(B.pickBase * Math.pow(B.pickGrowth, this.s.pick)); },
     get idle() { return this.s.pop - this.workers; },
     revealedCount() { return this.s.revealed.reduce((a, b) => a + (b ? 1 : 0), 0); },
+    // цена разведки в секундах: король тратит её сам, клики сокращают
     exploreCost(rid) {
-      const r = this.w.regions[rid];
+      const r = this.w.regions[rid], n = this.w.regions.length;
       const base = (B.exploreBase + r.land * B.exploreLand + r.water * B.exploreWater) * (1 + B.exploreHop * r.hops) * r.dens;
-      const k = (1 + B.exploreGrowth * (this.revealedCount() - 1)) * (1 - 0.08 * this.skill('explore')) * this.fogDensity();
+      const k = (1 + (B.exploreGrowth * (this.revealedCount() - 1)) / Math.max(1, n - 1)) * Math.pow(0.95, this.skill('explore')) * this.fogDensity();
       return Math.max(3, Math.ceil(base * k));
     },
     fogDensity() { return 1 + B.islandGrowth * this.s.prestige.islands; },
@@ -77,39 +95,64 @@
       return false;
     },
     isHallTile(i) { return this.hallSet.has(i); },
-    isBldTile(i) { return this.bldAt.has(i) || this.hallSet.has(i); },
-    bldAtTile(i) { return this.hallSet.has(i) ? this.bldAt.get(this.w.hall) : this.bldAt.get(i); },
+    isBldTile(i) { return this.bldAt.has(i) || this.hallSet.has(i) || this.big.has(i); },
+    // клетка → «якорь» постройки (у главного здания и обелиска 2×2 — левая верхняя клетка)
+    anchorOf(i) { return this.hallSet.has(i) ? this.w.hall : this.big.has(i) ? this.big.get(i) : i; },
+    bldAtTile(i) { return this.bldAt.get(this.anchorOf(i)); },
+    tilesOf(i, b) {
+      const W = this.w.W;
+      if (b && b.t === 'hall') return this.w.hallTiles;
+      if (b && G.BUILDINGS[b.t].size === 2) return [i, i + 1, i + W, i + W + 1];
+      return [i];
+    },
+    countOf(t) { let n = 0; for (const [, b] of this.bldAt) if (b.t === t) n++; return n; },
     isRevealedTile(i) { const r = this.w.region[i]; return r >= 0 && !!this.s.revealed[r]; },
+    obeliskBonus() { return G.BUILDINGS.obelisk.prestige + 0.1 * this.skill('monument'); },
     prestigeGain() {
-      const mult = 1 + 0.1 * this.skill('legacy') + G.BUILDINGS.obelisk.prestige * this.obelisks;
+      const mult = 1 + 0.1 * this.skill('legacy') + this.obeliskBonus() * Math.min(1, this.obelisks);
       return Math.max(1, Math.floor((Math.pow(this.s.pop, 1.5) / 6) * mult));
     },
 
+    // в цене может стоять «food» — любая еда по сытности
     canAfford(cost) {
-      for (const r in cost) if ((this.s.res[r] || 0) < cost[r]) return false;
+      for (const r in cost) if (this.have(r) < cost[r] - 1e-9) return false;
       return true;
     },
     missing(cost) {
       const out = [];
       for (const r in cost) {
-        const have = Math.floor(this.s.res[r] || 0);
+        const have = Math.floor(this.have(r));
         if (have < cost[r]) out.push(cost[r] - have + ' ' + G.RES[r].name.toLowerCase());
       }
       return out.join(', ');
     },
     pay(cost) {
-      for (const r in cost) this.s.res[r] -= cost[r];
-      G.emit('spent', cost);
+      const spent = {};
+      for (const r in cost) {
+        if (r === 'food') Object.assign(spent, this.payFood(cost[r]));
+        else { this.s.res[r] -= cost[r]; spent[r] = cost[r]; }
+      }
+      G.emit('spent', Object.assign({ food: cost.food }, spent));
+    },
+    payFood(units) {
+      const used = {};
+      for (const r of PAY_ORDER) {
+        if (units <= 1e-9) break;
+        const v = G.FOOD_VALUE[r], take = Math.min(this.s.res[r], units / v);
+        if (take <= 0) continue;
+        this.s.res[r] -= take; units -= take * v; used[r] = take;
+      }
+      return used;
     },
 
     // ---------- новый остров / загрузка
     freshState() {
       return {
         v: SAVE_V, seed: 0, phase: 'play', nextSeed: 0,
-        res: { wood: 0, stone: 0, gold: 0, food: 0, planks: 0, blocks: 0, meals: 0, smoked: 0, ingots: 0, tools: 0 },
+        res: emptyRes(),
         pop: B.startPop, revealed: [], progress: [], bld: [], roads: [], nodeW: [],
         pick: 0, target: -1, colonized: false,
-        hallLvl: 1, queue: [], exp: [], caveDepth: {}, autoT: 0,
+        hallLvl: 1, queue: [], exp: [], caveDepth: {}, autoT: 0, ships: [], monster: null,
         market: { from: 'wood', to: 'stone', keep: 50, auto: false },
         up: {},
         stats: { clicks: 0, crits: 0, built: 0, called: 0, time: 0 },
@@ -129,7 +172,7 @@
       this.w = G.generateWorld(seed);
       const w = this.w;
       const stock = 1 + this.skill('stock');
-      s.res = { wood: 0, stone: 0, gold: 0, food: 0, planks: 0, blocks: 0, meals: 0, smoked: 0, ingots: 0, tools: 0 };
+      s.res = emptyRes();
       for (const r in B.startRes) s.res[r] = B.startRes[r] * stock;
       s.pop = B.startPop + this.skill('pioneers');
       s.revealed = w.regions.map((r) => r.id === w.startRegion);
@@ -147,6 +190,8 @@
       s.autoT = 0;
       s.exp = [];
       s.caveDepth = {};
+      s.ships = [];
+      s.monster = null;
       this.buildRuntime();
       // Попутный ветер: сразу открыть самые дешёвые соседние области
       for (let n = 0; n < this.skill('wind'); n++) {
@@ -164,14 +209,21 @@
 
     buildRuntime() {
       const s = this.s, w = this.w, N = w.W * w.H;
-      this.rates = {}; this.acc = {}; this.accT = 0; this.fed = 0; this.fedNow = false; this.hungry = false;
+      this.rates = {}; this.acc = {}; this.accT = 0; this.fed = 0; this.mealShare = 0; this.hungry = false;
       this.entKey = undefined;
       this.flows = {}; this.flowAcc = {};
       this.hallSet = new Set(w.hallTiles);
       this.roads = new Uint8Array(N);
       for (const i of s.roads) if (!this.hallSet.has(i)) this.roads[i] = 1;
       this.bldAt = new Map();
-      for (const [i, t, wk, node] of s.bld) this.bldAt.set(i, { t, w: wk ? 1 : 0, stalled: false, node: node === undefined ? -1 : node });
+      this.big = new Map();
+      for (const [i, t, wk, node] of s.bld) {
+        if (!G.BUILDINGS[t]) continue;
+        const b = { t, w: wk ? 1 : 0, stalled: false, node: node === undefined ? -1 : node };
+        this.bldAt.set(i, b);
+        if (t !== 'hall' && G.BUILDINGS[t].size === 2) for (const j of this.tilesOf(i, b)) this.big.set(j, i);
+      }
+      s.ships = (s.ships || []).filter((sh) => this.bldAt.has(sh.i) || sh.fate === 'pirates');
       this.nodeW = Uint8Array.from(w.nodes.map((n, k) => (n.type !== 'cave' && s.nodeW[k]) ? 1 : 0));
       this.bindWorkshops();
       s.exp = (s.exp || []).filter((e) => w.nodes[e.k] && w.nodes[e.k].type === 'cave' && (s.caveDepth[e.k] || 0) < (w.nodes[e.k].maxDepth || 3));
@@ -206,6 +258,8 @@
         s.prestige = Object.assign(this.freshState().prestige, data.prestige || {});
         s.opts = Object.assign(this.freshState().opts, data.opts || {});
         s.market = Object.assign(this.freshState().market, data.market || {});
+        if (!G.RES_ORDER.includes(s.market.from)) s.market.from = 'wood';
+        if (!G.RES_ORDER.includes(s.market.to)) s.market.to = 'stone';
         s.up = Object.assign({}, data.up || {});
         this.s = s;
         const fresh = () => {
@@ -260,7 +314,7 @@
       // постройки работают, только если к ним ведёт дорога от главного здания
       let cap = 0, workers = 0, towers = 0, obelisks = 0;
       for (const [i, b] of this.bldAt) {
-        b.on = b.t === 'hall' || this.connected(i);
+        b.on = b.t === 'hall' || this.tilesOf(i, b).some((t) => this.connected(t));
         if (b.w) workers++;
         if (!b.on) continue;
         cap += this.capOf(b.t);
@@ -269,6 +323,7 @@
       }
       for (let k = 0; k < this.nodeW.length; k++) if (this.nodeW[k]) workers++;
       workers += this.s.exp.length;
+      for (const sh of this.s.ships) if (sh.t > 0) workers += sh.crew;
       this.computeEntrances();
       this.cap = cap; this.workers = workers; this.towers = towers; this.obelisks = obelisks;
     },
@@ -279,7 +334,7 @@
       const w = this.w, W = w.W, H = w.H;
       const ent = new Map();
       for (const [i, b] of this.bldAt) {
-        const tiles = b.t === 'hall' ? w.hallTiles : [i];
+        const tiles = this.tilesOf(i, b);
         const own = new Set(tiles);
         let best = -1, bs = -Infinity;
         for (const t of tiles) {
@@ -303,8 +358,7 @@
     },
     // ведёт ли дорога road в здание на клетке j (для отрисовки)
     isEntrance(road, j) {
-      const anchor = this.hallSet.has(j) ? this.w.hall : j;
-      return !!this.entrance && this.entrance.get(anchor) === road;
+      return !!this.entrance && this.entrance.get(this.anchorOf(j)) === road;
     },
 
     connected(i) {
@@ -323,8 +377,9 @@
       return def.rate * this.prodMult(def.res) * (this.connected(n.i) ? 1 + this.roadBonus() : 1) * this.fedMult();
     },
 
-    bldSpeed() {
-      return this.processMult() * this.fedMult();
+    bldSpeed(i) {
+      const b = this.bldAt.get(i);
+      return this.processMult(b && b.t) * this.fedMult();
     },
 
     // учёт потока ресурса по источнику (для подсказок сверху)
@@ -343,29 +398,32 @@
       const before = {};
       for (const r of G.RES_ORDER) before[r] = s.res[r];
 
-      // жители едят; если еды не хватает — голод, все работают вдвое медленнее
-      let eat = s.pop * this.foodPerResident() * dt;
-      // после колонизации последние 100 рыбы и обедов — запас для корабля, их не едят
+      // жители едят: сначала обеды, потом копчёную рыбу, рыбу и ягоды (по сытности).
+      // После колонизации по 100 каждой еды — запас для корабля: его едят, только если другой еды нет
+      const total = s.pop * this.foodPerResident() * dt;
+      let need = total, mealUnits = 0;
       const keep = this.shipKeep();
-      if (s.res.smoked > keep && eat > 0) {
-        const fish = Math.min(s.res.smoked - keep, eat / 3);
-        s.res.smoked -= fish;
-        eat -= fish * 3;
-        this.flow('smoked', G.L('Жители едят', 'Settlers eat'), -fish, s.pop);
+      for (const pass of [keep, 0]) {
+        for (const r of EAT_ORDER) {
+          if (need <= 1e-12) break;
+          const v = G.FOOD_VALUE[r], take = Math.min(Math.max(0, s.res[r] - pass), need / v);
+          if (take <= 0) continue;
+          s.res[r] -= take; need -= take * v;
+          if (r === 'meals') mealUnits += take * v;
+          this.flow(r, G.L('Жители едят', 'Settlers eat'), -take, s.pop);
+        }
+        if (need <= 1e-12 || !keep) break;
       }
       const wasHungry = this.hungry;
-      this.hungry = eat > 1e-9 && s.res.food < eat;
-      if (eat > 0) this.flow('food', G.L('Жители едят', 'Settlers eat'), -Math.min(eat, s.res.food), s.pop);
-      s.res.food = Math.max(0, s.res.food - eat);
+      this.hungry = need > 1e-9;
       if (this.hungry && !wasHungry) G.emit('hunger', true);
       if (!this.hungry && wasHungry) G.emit('hunger', false);
-
-      // обеды: если хватает — все рабочие сыты
-      const need = this.workers * B.mealPerWorker * dt;
-      this.fedNow = false;
-      if (this.workers > 0 && s.res.meals - keep >= need) { s.res.meals -= need; this.fedNow = true; this.flow('meals', G.L('Рабочие едят', 'Workers eat'), -need, this.workers); }
+      // сытость: какая доля еды пришлась на обеды (плавно)
+      this.mealShare = total > 0 ? mealUnits / total : 0;
       const kf = 1 - Math.exp(-dt / 4);
-      this.fed += ((this.fedNow ? 1 : 0) - this.fed) * kf;
+      this.fed += (this.mealShare - this.fed) * kf;
+      // клики по туману копятся не быстрее B.clickRate в секунду
+      this.clickTokens = Math.min(B.clickRate, (this.clickTokens || 0) + B.clickRate * dt);
 
       // добыча
       const w = this.w;
@@ -384,7 +442,7 @@
         const def = G.BUILDINGS[b.t];
         if (!def.input) continue;
         if (!b.w || !b.on) { b.stalled = false; continue; }
-        const want = (dt / def.time) * this.bldSpeed();
+        const want = (dt / def.time) * this.processMult(b.t) * this.fedMult();
         let can = want;
         for (const r in def.input) can = Math.min(can, s.res[r] / def.input[r]);
         can = Math.max(0, can);
@@ -431,6 +489,19 @@
         e.t -= dt;
         if (e.t <= 0) { s.exp.splice(k, 1); this.finishExpedition(e); }
       }
+      // корабли с причала
+      for (let k = s.ships.length - 1; k >= 0; k--) {
+        const sh = s.ships[k];
+        if (sh.t > 0) {
+          sh.t -= dt;
+          if (sh.t <= 0) this.finishShip(sh);
+        } else {
+          sh.leave = (sh.leave || 0) + dt; // пираты уплывают
+          if (sh.leave > 8) s.ships.splice(k, 1);
+        }
+      }
+      // чудовище из руин бежит к морю
+      if (s.monster) this.updateMonster(dt);
       // автоматическая разведка
       const ar = this.autoRate();
       if (ar > 0) {
@@ -473,6 +544,9 @@
     // ---------- разведка
     exploreClick(rid) {
       if (!this.explorable(rid)) return { ok: false, reason: 'far' };
+      // король не успевает за слишком частыми кликами
+      if (this.clickTokens < 1) { this.s.target = rid; return { ok: false, reason: 'fast' }; }
+      this.clickTokens -= 1;
       let amt = this.clickPower();
       let crit = false;
       if (Math.random() < this.critChance()) { amt *= this.critMult(); crit = true; this.s.stats.crits++; }
@@ -501,7 +575,7 @@
       let finds = 0;
       if (!silent && this.skill('finds')) {
         finds = 5 * this.skill('finds');
-        s.res.wood += finds; s.res.stone += finds; s.res.food += finds;
+        s.res.wood += finds; s.res.stone += finds; s.res.berries += finds;
       }
       G.emit('reveal', { rid, silent, auto, finds });
       if (!silent && this.revealedCount() === this.w.regions.length && !s.colonized) {
@@ -545,7 +619,7 @@
     callResident() {
       const cost = this.callCost();
       if (this.s.pop + this.s.queue.length >= this.cap) return { ok: false, reason: G.L('Нет свободных мест — постройте дом и проведите к нему дорогу', 'No free places: build a house and lead a road to it') };
-      if (this.s.res.food < cost) return { ok: false, reason: G.L('Не хватает еды: нужно ', 'Not enough food: need ') + cost };
+      if (this.foodTotal() < cost) return { ok: false, reason: G.L('Не хватает еды: нужно ', 'Not enough food: need ') + cost };
       this.pay({ food: cost });
       this.s.queue.push({ t: this.arrivalTime() });
       this.s.stats.called++;
@@ -598,17 +672,17 @@
     costOfHall() {
       const next = G.HALL[this.s.hallLvl];
       if (!next) return null;
-      const k = 1 - 0.08 * this.skill('carpenter'), out = {};
+      const k = 1 - 0.05 * this.skill('carpenter'), out = {};
       for (const r in next.cost) out[r] = discount(next.cost[r], k);
       return out;
     },
     unlocksAt(lvl) { return G.BUILD_ORDER.filter((t) => G.BUILDINGS[t].lvl === lvl); },
 
-    // ---------- катакомбы: у каждых 2–5 ярусов, после последнего своды рушатся
+    // ---------- катакомбы: у каждых 2–10 ярусов, после последнего своды рушатся
     caveDepth(k) { return this.s.caveDepth[k] || 0; },
     caveMax(k) { return this.w.nodes[k].maxDepth || 3; },
     caveGone(k) { return this.w.nodes[k].type === 'cave' && this.caveDepth(k) >= this.caveMax(k); },
-    caveTime(k) { return 40 + 15 * this.caveDepth(k); },
+    caveTime(k) { return 40 + 12 * this.caveDepth(k); },
     expeditionAt(k) { return this.s.exp.find((e) => e.k === k); },
     sendExpedition(k) {
       if (this.caveGone(k)) return { ok: false, reason: G.L('Катакомбы обрушились', 'The catacombs have collapsed') };
@@ -616,7 +690,7 @@
       if (this.idle <= 0) return { ok: false, reason: G.L('Нет свободных жителей', 'No free settlers') };
       const dur = this.caveTime(k), d = this.caveDepth(k);
       // опасность у каждого похода своя и заранее неизвестна
-      const risk = Math.min(0.75, 0.08 + Math.random() * 0.42 + 0.05 * d) * (1 - 0.1 * this.up('torches')) * (1 - 0.08 * this.skill('spelunk'));
+      const risk = Math.min(0.8, 0.08 + Math.random() * 0.42 + 0.04 * d) * (1 + this.upPct('torches')) * Math.pow(0.95, this.skill('spelunk'));
       this.s.exp.push({ k, t: dur, dur, risk });
       this.recalc();
       this.assignPerson({ kind: 'cave', k });
@@ -625,17 +699,20 @@
     finishExpedition(e) {
       const s = this.s, d = this.caveDepth(e.k), max = this.caveMax(e.k);
       const risk = e.risk === undefined ? 0.3 : e.risk;
-      if (Math.random() < risk) {
+      // в катакомбах с чудовищем житель может встретить его (редко)
+      const monster = !!this.w.nodes[e.k].monster && Math.random() < 0.15;
+      if (monster || Math.random() < risk) {
         s.pop = Math.max(0, s.pop - 1);
         this.killPerson({ kind: 'cave', k: e.k });
         this.recalc();
-        G.emit('expedition', { ok: false, k: e.k, depth: d + 1, max });
+        G.emit('expedition', { ok: false, k: e.k, depth: d + 1, max, monster });
         return;
       }
       const final = d + 1 >= max;
       const m = (1 + 0.7 * d) * (final ? 2 : 1) * (1 + 0.15 * this.skill('spelunk'));
-      const table = [['wood', 30, 70], ['stone', 25, 60], ['food', 25, 60], ['gold', 8, 20], ['planks', 6, 16], ['blocks', 6, 16]];
-      if (d >= 1) table.push(['ingots', 2, 6]);
+      const table = [['wood', 30, 70], ['stone', 25, 60], ['berries', 25, 60], ['fish', 20, 50], ['gold', 8, 20], ['planks', 6, 16], ['blocks', 6, 16]];
+      if (d >= 1) table.push(['ingots', 2, 6], ['smoked', 5, 14]);
+      if (d >= 3) table.push(['tools', 1, 4], ['meals', 4, 10]);
       const loot = {};
       for (let n = 0; n < (final ? 3 : 2); n++) {
         const [r, a, b] = table.splice(Math.floor(Math.random() * table.length), 1)[0];
@@ -647,16 +724,169 @@
       s.caveDepth[e.k] = d + 1;
       this.releasePerson({ kind: 'cave', k: e.k });
       this.recalc();
-      G.emit('expedition', { ok: true, k: e.k, loot, relic, final, depth: d + 1, max });
-      if (final) G.emit('caveGone', e.k);
+      // чудовище подаёт голос: глухой рёв из глубины
+      const roar = !!this.w.nodes[e.k].monster && !final && Math.random() < 0.35;
+      G.emit('expedition', { ok: true, k: e.k, loot, relic, final, depth: d + 1, max, roar });
+      if (final) {
+        G.emit('caveGone', e.k);
+        if (this.w.nodes[e.k].monster) this.spawnMonster(e.k);
+      }
+    },
+
+    // ---------- чудовище: после обрушения бежит из руин к морю дальним путём и крушит всё на пути
+    monsterPath(k) {
+      const w = this.w, W = w.W, H = w.H, N = W * H, from = w.nodes[k].i;
+      const prev = new Int32Array(N).fill(-2), dist = new Int32Array(N).fill(-1);
+      prev[from] = -1; dist[from] = 0;
+      const q = [from];
+      let best = -1, bd = -1, far = -1, fd = -1;
+      const MAX = 46;
+      for (let h = 0; h < q.length; h++) {
+        const c = q[h], x = c % W, y = (c / W) | 0;
+        let coast = false;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const j = ny * W + nx;
+          if (!w.land[j]) { coast = true; continue; }
+          if (prev[j] !== -2 || this.hallSet.has(j)) continue;
+          prev[j] = c; dist[j] = dist[c] + 1; q.push(j);
+        }
+        if (coast && c !== from) {
+          if (dist[c] <= MAX && dist[c] > bd) { bd = dist[c]; best = c; }
+          if (dist[c] > fd) { fd = dist[c]; far = c; }
+        }
+      }
+      const end = best >= 0 ? best : far;
+      if (end < 0) return null;
+      const path = [];
+      for (let c = end; c !== -1; c = prev[c]) path.push(c);
+      path.reverse();
+      // последний шаг — в воду
+      const ex = end % W, ey = (end / W) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = ex + dx, ny = ey + dy;
+        if (nx >= 0 && ny >= 0 && nx < W && ny < H && !w.land[ny * W + nx]) { path.push(ny * W + nx); break; }
+      }
+      return path;
+    },
+    spawnMonster(k) {
+      const path = this.monsterPath(k);
+      if (!path || path.length < 2) return;
+      this.s.monster = { k, path, pos: 0, done: 0, kills: 0, wrecked: 0 };
+      G.emit('monster', { k });
+    },
+    updateMonster(dt) {
+      const m = this.s.monster;
+      m.pos = Math.min(m.path.length - 1, m.pos + 2.4 * dt);
+      while (m.done <= Math.floor(m.pos) && m.done < m.path.length) { this.wreck(m.path[m.done]); m.done++; }
+      if (m.pos >= m.path.length - 1) {
+        this.s.monster = null;
+        G.emit('monsterGone', { kills: m.kills, wrecked: m.wrecked });
+      }
+    },
+    // всё в квадрате 3×3 вокруг шага: постройки (кроме главного здания), рабочие, дорога под ногами
+    wreck(tile) {
+      const w = this.w, W = w.W, s = this.s, m = s.monster;
+      if (!w.land[tile]) return;
+      const x0 = tile % W, y0 = (tile / W) | 0;
+      let kills = 0, wrecked = 0;
+      const killJob = (job) => { if (s.pop > 0) { s.pop--; kills++; } this.killPerson(job); };
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const x = x0 + dx, y = y0 + dy;
+        if (x < 0 || y < 0 || x >= W || y >= w.H) continue;
+        const j = y * W + x;
+        const k = w.nodeAt[j];
+        if (k >= 0 && this.nodeW[k]) { this.nodeW[k] = 0; killJob({ kind: 'node', k }); }
+        if (this.hallSet.has(j)) continue;
+        const a = this.anchorOf(j), b = this.bldAt.get(a);
+        if (b && b.t !== 'hall') {
+          if (b.w) killJob({ kind: 'bld', i: a });
+          for (const t of this.tilesOf(a, b)) { this.big.delete(t); G.emit('tile', t); }
+          this.bldAt.delete(a);
+          wrecked++;
+        }
+      }
+      if (this.roads[tile]) { this.roads[tile] = 0; G.emit('tile', tile); }
+      this.recalc();
+      // жители из разрушенных домов и прохожие рядом
+      const cx = x0 * G.TILE + 8, cy = y0 * G.TILE + 8;
+      for (let n = this.people.length - 1; n >= 0; n--) {
+        const p = this.people[n];
+        if (p.job || p.inside || Math.hypot(p.x - cx, p.y - cy) > 20) continue;
+        if (s.pop > 0 && s.pop > this.workers) { this.people.splice(n, 1); s.pop--; kills++; }
+      }
+      while (s.pop > this.cap && s.pop > this.workers) {
+        const n = this.people.findIndex((p) => !p.job);
+        if (n >= 0) this.people.splice(n, 1);
+        s.pop--; kills++;
+      }
+      this.recalc();
+      if (m) { m.kills += kills; m.wrecked += wrecked; }
+      if (kills || wrecked) G.emit('monsterHit', { tile, kills, wrecked });
+    },
+
+    // ---------- причал: плавание до 10 жителей. Исход решается при отплытии и скрыт от игрока
+    shipAt(i) { return this.s.ships.find((sh) => sh.i === i && sh.t > 0); },
+    shipTime(crew) { return 100 + 8 * crew; },
+    sendShip(i, crew) {
+      const b = this.bldAt.get(i);
+      if (!b || b.t !== 'pier') return { ok: false, reason: '' };
+      if (!b.on) return { ok: false, reason: G.L('Нет дороги к главному зданию', 'No road to the main building') };
+      if (this.shipAt(i)) return { ok: false, reason: G.L('Корабль уже в плавании', 'The ship is already at sea') };
+      crew = Math.max(1, Math.min(B.pierMax, Math.floor(crew)));
+      if (this.idle < crew) return { ok: false, reason: G.L(`Нужно свободных жителей: ${crew}`, `Free settlers needed: ${crew}`) };
+      const r = Math.random(), lost = 0.1 * Math.pow(0.95, this.skill('mariners'));
+      const fate = r < B.pirates ? 'pirates' : r < B.pirates + lost ? 'lost' : 'ok';
+      const dur = this.shipTime(crew);
+      this.s.ships.push({ i, crew, t: dur, dur, fate });
+      for (let n = 0; n < crew; n++) this.assignPerson({ kind: 'pier', i, n });
+      this.recalc();
+      return { ok: true };
+    },
+    finishShip(sh) {
+      const s = this.s;
+      sh.t = 0;
+      const crewJobs = []; for (let n = 0; n < sh.crew; n++) crewJobs.push({ kind: 'pier', i: sh.i, n });
+      const lose = (job) => { s.pop = Math.max(0, s.pop - 1); this.killPerson(job); };
+      if (sh.fate === 'pirates') {
+        // вернулись не ваши — пираты забирают половину всех запасов
+        const stolen = {};
+        for (const r of G.RES_ORDER) { const v = Math.floor(s.res[r] * 0.5); if (v > 0) { stolen[r] = v; s.res[r] -= v; } }
+        for (const j of crewJobs) lose(j);
+        this.recalc();
+        G.emit('ship', { kind: 'pirates', i: sh.i, crew: sh.crew, stolen });
+        return;
+      }
+      s.ships.splice(s.ships.indexOf(sh), 1);
+      if (sh.fate === 'lost') {
+        for (const j of crewJobs) lose(j);
+        this.recalc();
+        G.emit('ship', { kind: 'lost', i: sh.i, crew: sh.crew });
+        return;
+      }
+      let dead = 0;
+      const die = 0.08 * Math.pow(0.95, this.skill('mariners'));
+      for (const j of crewJobs) { if (Math.random() < die) { lose(j); dead++; } else this.releasePerson(j); }
+      const per = { wood: 15, stone: 12, gold: 5, berries: 15, fish: 15, smoked: 5, meals: 4, planks: 6, blocks: 5, ingots: 2, tools: 1.5 };
+      const pool = G.RES_ORDER.slice(), loot = {};
+      const m = sh.crew * (1 + 0.15 * this.skill('mariners')) * (1 + 0.25 * s.prestige.islands);
+      for (let n = 0; n < 4; n++) {
+        const r = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+        loot[r] = Math.max(1, Math.round(per[r] * m * (0.6 + Math.random() * 0.8)));
+        s.res[r] += loot[r];
+      }
+      this.recalc();
+      G.emit('ship', { kind: 'ok', i: sh.i, crew: sh.crew, dead, loot });
     },
 
     // ---------- рынок: бартер по трудозатратам (сколько секунд работы стоит единица у вас)
     valueOf(r) {
-      const raw = { wood: ['tree'], stone: ['stone'], gold: ['gold'], food: ['berry', 'fish'] };
-      if (raw[r]) return 1 / (Math.max(...raw[r].map((t) => G.NODES[t].rate)) * this.prodMult(r));
-      const def = Object.values(G.BUILDINGS).find((d) => d.output && d.output[r]);
-      let v = def.time / this.processMult();
+      const raw = { wood: 'tree', stone: 'stone', gold: 'gold', berries: 'berry', fish: 'fish' };
+      if (raw[r]) return 1 / (G.NODES[raw[r]].rate * this.prodMult(r));
+      const t = Object.keys(G.BUILDINGS).find((k) => G.BUILDINGS[k].output && G.BUILDINGS[k].output[r]);
+      const def = G.BUILDINGS[t];
+      let v = def.time / this.processMult(t);
       for (const x in def.input) v += def.input[x] * this.valueOf(x);
       return v / def.output[r];
     },
@@ -744,15 +974,33 @@
       return false;
     },
 
-    canBuild(type, i) {
+    // одна клетка годится под стройку?
+    tileFree(type, i) {
       const w = this.w;
+      if (i < 0 || i >= w.land.length) return { ok: false, reason: G.L('Здесь нельзя строить', 'Cannot build here') };
       if (!this.isRevealedTile(i)) return { ok: false, reason: G.L('Сначала разведайте эту область', 'Scout this area first') };
       const terr = G.TERRAIN[w.tiles[i]];
       if (!terr.build) return { ok: false, reason: G.L('Здесь нельзя строить: ', 'Cannot build here: ') + terr.name.toLowerCase() };
       if (w.nodeAt[i] >= 0) return { ok: false, reason: this.caveGone(w.nodeAt[i]) ? G.L('Здесь развалины', 'Ruins here') : G.L('Здесь ресурс', 'A resource is here') };
       if (this.isBldTile(i)) return { ok: false, reason: G.L('Место занято', 'The place is taken') };
       if (this.roads[i]) return { ok: false, reason: type === 'road' ? G.L('Здесь уже дорога', 'There is a road here already') : G.L('Здесь дорога — сначала снесите её', 'A road is here: demolish it first') };
-      if (G.BUILDINGS[type].water && !this.nearWater(i)) return { ok: false, reason: G.L('Нужно ставить у воды', 'Must be placed by the water') };
+      return { ok: true };
+    },
+    canBuild(type, i) {
+      const w = this.w, def = G.BUILDINGS[type];
+      if (def.size === 2) {
+        const x = i % w.W, y = (i / w.W) | 0;
+        if (x + 1 >= w.W || y + 1 >= w.H) return { ok: false, reason: G.L('Нужно место 2×2', 'Needs a 2×2 spot') };
+        for (const t of [i, i + 1, i + w.W, i + w.W + 1]) {
+          const c = this.tileFree(type, t);
+          if (!c.ok) return t === i ? c : { ok: false, reason: G.L('Нужно свободное место 2×2', 'Needs a free 2×2 spot') };
+        }
+      } else {
+        const c = this.tileFree(type, i);
+        if (!c.ok) return c;
+      }
+      if (def.unique && this.countOf(type) > 0) return { ok: false, reason: G.L(`${def.name} уже построен — он один на остров`, `${def.name} is already built: only one per island`) };
+      if (def.water && !this.nearWater(i)) return { ok: false, reason: G.L('Нужно ставить у воды', 'Must be placed by the water') };
       const need = G.BUILDINGS[type].lvl || 1;
       if (need > this.s.hallLvl) return { ok: false, reason: G.L(`Нужно главное здание ${G.roman(need)}: ${G.HALL[need - 1].name}`, `Needs main building ${G.roman(need)}: ${G.HALL[need - 1].name}`) };
       if (G.BUILDINGS[type].near && this.freeNodeFor(type, i) < 0) {
@@ -774,7 +1022,11 @@
       if (!chk.ok) return chk;
       this.pay(this.costOf(type));
       if (type === 'road') this.roads[i] = 1;
-      else this.bldAt.set(i, { t: type, w: 0, stalled: false, node: G.BUILDINGS[type].near ? this.freeNodeFor(type, i) : -1 });
+      else {
+        const b = { t: type, w: 0, stalled: false, node: G.BUILDINGS[type].near ? this.freeNodeFor(type, i) : -1 };
+        this.bldAt.set(i, b);
+        if (G.BUILDINGS[type].size === 2) for (const t of this.tilesOf(i, b)) this.big.set(t, i);
+      }
       this.s.stats.built++;
       this.recalc();
       G.emit('tile', i);
@@ -799,9 +1051,10 @@
       const w = this.w, W = w.W, H = w.H, N = W * H;
       if (!this.roadEndOk(a) || !this.roadEndOk(b)) return null;
       const finish = (route) => ({ route, pave: route.filter((i) => !this.roads[i] && !this.isBldTile(i)) });
-      // главное здание — одно целое: путь может выйти из любой его клетки и прийти в любую
-      const srcs = this.hallSet.has(a) ? [...this.hallSet] : [a];
-      const dst = this.hallSet.has(b) ? this.hallSet : new Set([b]);
+      // большие постройки (главное здание, обелиск) — одно целое: путь выходит из любой их клетки
+      const group = (i) => { const bb = this.bldAtTile(i); return bb ? this.tilesOf(this.anchorOf(i), bb) : [i]; };
+      const srcs = group(a);
+      const dst = new Set(group(b));
       if (dst.has(a)) return this.roadPassable(a) ? finish([a]) : null;
       const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
       const dist = new Float64Array(N * 5).fill(Infinity);
@@ -858,14 +1111,18 @@
       const b = this.bldAtTile(i);
       if (!b) return { ok: false, reason: G.L('Здесь нечего сносить', 'Nothing to demolish here') };
       if (b.t === 'hall') return { ok: false, reason: G.L('Главное здание снести нельзя', 'The main building cannot be demolished') };
+      i = this.anchorOf(i);
       const cap = b.on ? this.capOf(b.t) : 0;
       if (cap && this.cap - cap < this.s.pop) return { ok: false, reason: G.L('Здесь живут жители — им некуда уйти', 'Settlers live here and have nowhere to go') };
+      if (b.t === 'pier' && this.shipAt(i)) return { ok: false, reason: G.L('Корабль в плавании — дождитесь его', 'The ship is at sea: wait for it') };
       if (b.w) this.releasePerson({ kind: 'bld', i });
+      const tiles = this.tilesOf(i, b);
+      for (const t of tiles) this.big.delete(t);
       this.bldAt.delete(i);
       const cost = this.costOf(b.t);
       for (const r in cost) this.s.res[r] += Math.floor(cost[r] * B.refund);
       this.recalc();
-      G.emit('tile', i);
+      for (const t of tiles) G.emit('tile', t);
       return { ok: true };
     },
 
@@ -896,43 +1153,45 @@
     skillNow(id) {
       const l = this.skill(id), pct = (v) => Math.round(v * 100) + '%';
       switch (id) {
-        case 'start': return G.L('+1 к силе клика', '+1 click power');
-        case 'click': return G.L(`сила клика ${this.clickPower()}`, `click power ${this.clickPower()}`);
+        case 'start': return G.L('+1 с разведки за клик', '+1 s of scouting per click');
+        case 'click': return G.L(`клик сокращает разведку на ${this.clickPower()} с`, `a click saves ${this.clickPower()} s of scouting`);
         case 'crit': return G.L(`шанс крита ${pct(this.critChance())}`, `crit chance ${pct(this.critChance())}`);
         case 'temper': return G.L(`крит ×${this.critMult()}`, `crit ×${this.critMult()}`);
-        case 'tireless': return G.L(`автоклик ${this.autoRate()} в секунду`, `${this.autoRate()} auto-clicks per second`);
+        case 'tireless': return G.L(`король разведывает ${this.autoRate()} с в секунду`, `the king scouts ${this.autoRate()} s per second`);
         case 'prod': return G.L(`+${10 * l}% ко всей добыче`, `+${10 * l}% to all gathering`);
         case 'lumber': return G.L(`+${25 * l}% к добыче дерева`, `+${25 * l}% to wood gathering`);
         case 'quarry': return G.L(`+${25 * l}% к добыче камня`, `+${25 * l}% to stone gathering`);
         case 'prospector': return G.L(`+${25 * l}% к добыче золота`, `+${25 * l}% to gold gathering`);
-        case 'fishing': return G.L(`+${25 * l}% к добыче еды`, `+${25 * l}% to food gathering`);
+        case 'fishing': return G.L(`+${25 * l}% к ягодам и рыбе`, `+${25 * l}% to berries and fish`);
         case 'masters': return G.L(`мастерские быстрее на ${20 * l}%`, `workshops ${20 * l}% faster`);
-        case 'settle': return G.L(`житель дешевле на ${8 * l}% (сейчас ${this.callCost()} еды)`, `settlers ${8 * l}% cheaper (now ${this.callCost()} food)`);
+        case 'settle': return G.L(`житель дешевле на ${6 * l}% (сейчас ${this.callCost()} еды)`, `settlers ${6 * l}% cheaper (now ${this.callCost()} food)`);
         case 'spacious': return G.L(`дом — ${this.capOf('house')} мест, усадьба — ${this.capOf('manor')}`, `house: ${this.capOf('house')} places, manor: ${this.capOf('manor')}`);
         case 'carpenter': {
           const house = Object.entries(this.costOf('house')).map(([r, v]) => v + ' ' + G.RES[r].name.toLowerCase()).join(', ');
-          return G.L(`постройки дешевле на ${8 * l}% (дом: ${house})`, `buildings ${8 * l}% cheaper (house: ${house})`);
+          return G.L(`постройки дешевле на ${5 * l}% (дом: ${house})`, `buildings ${5 * l}% cheaper (house: ${house})`);
         }
         case 'roads': return G.L(`у дорог добыча +${pct(this.roadBonus())}`, `gathering by roads +${pct(this.roadBonus())}`);
+        case 'boats': return G.L(`житель плывёт ${Math.round(this.arrivalTime())} с`, `a settler sails for ${Math.round(this.arrivalTime())} s`);
+        case 'mariners': return G.L(`плавания: опасность −${Math.round((1 - Math.pow(0.95, l)) * 100)}%, добыча +${15 * l}%`, `voyages: danger −${Math.round((1 - Math.pow(0.95, l)) * 100)}%, loot +${15 * l}%`);
         case 'pioneers': return G.L(`+${l} к жителям и местам на старте`, `+${l} settlers and places at the start`);
-        case 'explore': return G.L(`разведка дешевле на ${8 * l}%`, `scouting ${8 * l}% cheaper`);
+        case 'explore': return G.L(`разведка дешевле на ${Math.round((1 - Math.pow(0.95, l)) * 100)}%`, `scouting ${Math.round((1 - Math.pow(0.95, l)) * 100)}% cheaper`);
         case 'stock': return G.L(`стартовые ресурсы ×${1 + l}`, `starting resources ×${1 + l}`);
         case 'wind': return G.L(`+${l} открытых областей на старте`, `+${l} open areas at the start`);
         case 'sight': return G.L('ресурсы видны сквозь туман', 'resources show through the fog');
         case 'legacy': return G.L(`+${10 * l}% очков престижа`, `+${10 * l}% prestige points`);
-        case 'finds': return G.L(`+${5 * l} дерева, камня и еды за каждую область`, `+${5 * l} wood, stone and food per area`);
-        case 'spelunk': return G.L(`опасность −${8 * l}%, добыча +${15 * l}%`, `danger −${8 * l}%, loot +${15 * l}%`);
+        case 'monument': return G.L(`обелиск даёт +${pct(this.obeliskBonus())} престижа`, `the obelisk gives +${pct(this.obeliskBonus())} prestige`);
+        case 'finds': return G.L(`+${5 * l} дерева, камня и ягод за каждую область`, `+${5 * l} wood, stone and berries per area`);
+        case 'spelunk': return G.L(`опасность −${Math.round((1 - Math.pow(0.95, l)) * 100)}%, добыча +${15 * l}%`, `danger −${Math.round((1 - Math.pow(0.95, l)) * 100)}%, loot +${15 * l}%`);
         case 'trade': return G.L(`комиссия рынка ${Math.round(this.marketFee() * 100)}%`, `market fee ${Math.round(this.marketFee() * 100)}%`);
-        case 'cook': return G.L(`сытые рабочие +${Math.round((B.fedBonus + 0.1 * l) * 100)}%`, `fed workers +${Math.round((B.fedBonus + 0.1 * l) * 100)}%`);
+        case 'cook': return G.L(`сытые жители +${Math.round(this.fedBonus() * 100)}%`, `fed settlers +${Math.round(this.fedBonus() * 100)}%`);
         case 'thrift': return G.L(`житель ест ${(this.foodPerResident() * 60).toFixed(1)} еды в минуту`, `a settler eats ${(this.foodPerResident() * 60).toFixed(1)} food per minute`);
-        case 'found': return G.L('остров начинается с Хижины', 'the island starts with the hut');
+        case 'found': return G.L(`остров начинается с уровня ${G.roman(1 + l)}: ${G.HALL[l].name}`, `the island starts at level ${G.roman(1 + l)}: ${G.HALL[l].name}`);
         case 'pavers': return G.L(`дорога — ${this.costOf('road').stone} камень за клетку`, `road: ${this.costOf('road').stone} stone per tile`);
-        case 'boats': return G.L(`житель плывёт ${Math.round(this.arrivalTime())} с`, `a settler sails for ${Math.round(this.arrivalTime())} s`);
         default: return '';
       }
     },
 
-    // запас для корабля: после колонизации столько рыбы и обедов не едят
+    // запас для корабля: после колонизации по столько каждой еды не едят, пока есть другая
     shipKeep() { return this.s.colonized && this.s.phase === 'play' ? B.voyageNeed : 0; },
 
     // отплыть можно, когда весь остров открыт и есть по 100 каждого ресурса
@@ -979,6 +1238,10 @@
         const n = w.nodes[job.k];
         return { x: n.x * T + 8, y: n.y * T + 7, flip: false };
       }
+      if (job.kind === 'pier') {
+        const x = job.i % w.W, y = (job.i / w.W) | 0;
+        return { x: x * T + 4 + (job.n % 5) * 2, y: y * T + 9, flip: false };
+      }
       const x = job.i % w.W, y = (job.i / w.W) | 0;
       return { x: x * T + 2, y: y * T + 8, flip: false };
     },
@@ -1006,6 +1269,7 @@
       for (let k = 0; k < this.nodeW.length; k++) if (this.nodeW[k]) this.people.push(this.makePerson({ kind: 'node', k }));
       for (const [i, b] of this.bldAt) if (b.w) this.people.push(this.makePerson({ kind: 'bld', i }));
       for (const e of this.s.exp) { const p = this.makePerson({ kind: 'cave', k: e.k }); p.inside = true; this.people.push(p); }
+      for (const sh of this.s.ships) if (sh.t > 0) for (let n = 0; n < sh.crew; n++) { const p = this.makePerson({ kind: 'pier', i: sh.i, n }); p.inside = true; this.people.push(p); }
       while (this.people.length < this.s.pop) this.people.push(this.makePerson(null));
     },
 
@@ -1051,7 +1315,8 @@
 
     findPerson(job) {
       return this.people.findIndex((p) => p.job && p.job.kind === job.kind &&
-        ((job.kind === 'bld' && p.job.i === job.i) || (job.kind !== 'bld' && p.job.k === job.k)));
+        ((job.kind === 'bld' && p.job.i === job.i) || (job.kind === 'pier' && p.job.i === job.i && p.job.n === job.n) ||
+          (job.kind !== 'bld' && job.kind !== 'pier' && p.job.k === job.k)));
     },
     releasePerson(job) {
       const idx = this.findPerson(job);
@@ -1166,7 +1431,7 @@
       const tx = (tile % W) * T, ty = ((tile / W) | 0) * T;
       const ex = G.clamp(wx, tx + 3, tx + 13), ey = G.clamp(wy, ty + 8, ty + 15) - 6;
       k.path = this.kingPath(this.kingTile(), tile, ex, ey);
-      k.mode = 'goto'; k.rid = -1; k.stand = -1; k.idleT = 0;
+      k.mode = 'goto'; k.rid = -1; k.stand = -1; k.idleT = 0; k.stayT = 0;
       k.dest = { x: ex, y: ey + 6 };
       return true;
     },
@@ -1190,16 +1455,31 @@
         return;
       }
       k.moving = false;
-      if (k.mode === 'scout' && this.s.revealed[k.rid]) { k.mode = 'done'; k.idleT = 0; }
-      if (k.mode === 'done') {
-        k.idleT += dt;
-        if (k.idleT > 6) {
-          // никто не кликает — король возвращается к главному зданию
-          const h = this.homePos(), T = G.TILE, w = this.w;
-          const tile = Math.floor(h.y / T) * w.W + Math.floor(h.x / T);
-          k.path = this.kingPath(this.kingTile(), tile, h.x - 12, h.y);
-          k.mode = 'home'; k.rid = -1; k.stand = -1;
-        }
+      // отправили кликом на пустое место — стоит там немного, потом снова в разведку
+      if (k.mode === 'goto') return;
+      if (k.mode === 'stay') {
+        k.stayT = (k.stayT || 0) + dt;
+        if (k.stayT < 8) return;
+        k.mode = 'idle'; k.stayT = 0;
+      }
+      // король сам разведывает: идёт к краю следующей области и изучает её
+      const t = this.s.phase === 'play' ? this.autoTarget() : -1;
+      if (t >= 0) {
+        if (k.rid === t && (k.mode === 'scout' || k.mode === 'walk')) return;
+        k.retry = (k.retry || 0) - dt;
+        if (k.fail === t && k.retry > 0) return;
+        const kt = this.kingTile();
+        k.rid = -1;
+        this.kingScout(t, kt % this.w.W, (kt / this.w.W) | 0);
+        if (k.rid !== t) { k.fail = t; k.retry = 1.5; }
+        return;
+      }
+      // всё открыто — король возвращается к главному зданию
+      if (k.mode !== 'home' && k.mode !== 'idle') {
+        const h = this.homePos(), T = G.TILE, w = this.w;
+        const tile = Math.floor(h.y / T) * w.W + Math.floor(h.x / T);
+        k.path = this.kingPath(this.kingTile(), tile, h.x - 12, h.y);
+        k.mode = 'home'; k.rid = -1; k.stand = -1;
       }
     },
 
@@ -1221,7 +1501,7 @@
           if (p.job) {
             const jp = this.jobPos(p.job);
             p.flip = jp.flip;
-            if (p.job.kind === 'cave') p.inside = true;
+            if (p.job.kind === 'cave' || p.job.kind === 'pier') p.inside = true;
           } else {
             p.wait -= dt;
             if (p.wait <= 0) {
