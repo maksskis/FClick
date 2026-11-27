@@ -104,7 +104,7 @@
     freshState() {
       return {
         v: SAVE_V, seed: 0, phase: 'play', nextSeed: 0,
-        res: { wood: 0, stone: 0, gold: 0, food: 0, planks: 0, blocks: 0, meals: 0, ingots: 0 },
+        res: { wood: 0, stone: 0, gold: 0, food: 0, planks: 0, blocks: 0, meals: 0, smoked: 0, ingots: 0 },
         pop: B.startPop, revealed: [], progress: [], bld: [], roads: [], nodeW: [],
         pick: 0, target: -1, colonized: false,
         hallLvl: 1, queue: [], exp: [], caveDepth: {},
@@ -127,7 +127,7 @@
       this.w = G.generateWorld(seed);
       const w = this.w;
       const stock = 1 + this.skill('stock');
-      s.res = { wood: 0, stone: 0, gold: 0, food: 0, planks: 0, blocks: 0, meals: 0, ingots: 0 };
+      s.res = { wood: 0, stone: 0, gold: 0, food: 0, planks: 0, blocks: 0, meals: 0, smoked: 0, ingots: 0 };
       for (const r in B.startRes) s.res[r] = B.startRes[r] * stock;
       s.pop = B.startPop + this.skill('pioneers');
       s.revealed = w.regions.map((r) => r.id === w.startRegion);
@@ -168,8 +168,9 @@
       this.roads = new Uint8Array(N);
       for (const i of s.roads) if (!this.hallSet.has(i)) this.roads[i] = 1;
       this.bldAt = new Map();
-      for (const [i, t, wk] of s.bld) this.bldAt.set(i, { t, w: wk ? 1 : 0, stalled: false });
+      for (const [i, t, wk, node] of s.bld) this.bldAt.set(i, { t, w: wk ? 1 : 0, stalled: false, node: node === undefined ? -1 : node });
       this.nodeW = Uint8Array.from(w.nodes.map((n, k) => (n.type !== 'cave' && s.nodeW[k]) ? 1 : 0));
+      this.bindWorkshops();
       s.exp = (s.exp || []).filter((e) => w.nodes[e.k] && w.nodes[e.k].type === 'cave' && (s.caveDepth[e.k] || 0) < (w.nodes[e.k].maxDepth || 3));
       this.recalc();
     },
@@ -179,7 +180,7 @@
       s.roads = [];
       for (let i = 0; i < this.roads.length; i++) if (this.roads[i]) s.roads.push(i);
       s.bld = [];
-      for (const [i, b] of this.bldAt) s.bld.push([i, b.t, b.w]);
+      for (const [i, b] of this.bldAt) s.bld.push([i, b.t, b.w, b.node === undefined ? -1 : b.node]);
       s.nodeW = Array.from(this.nodeW);
       s.savedAt = Date.now();
       return JSON.stringify(s);
@@ -340,10 +341,16 @@
       for (const r of G.RES_ORDER) before[r] = s.res[r];
 
       // жители едят; если еды не хватает — голод, все работают вдвое медленнее
-      const eat = s.pop * this.foodPerResident() * dt;
+      let eat = s.pop * this.foodPerResident() * dt;
+      if (s.res.smoked > 0 && eat > 0) {
+        const fish = Math.min(s.res.smoked, eat / 3);
+        s.res.smoked -= fish;
+        eat -= fish * 3;
+        this.flow('smoked', 'Жители едят', -fish, s.pop);
+      }
       const wasHungry = this.hungry;
-      this.hungry = s.res.food < eat;
-      this.flow('food', 'Жители едят', -Math.min(eat, s.res.food), s.pop);
+      this.hungry = eat > 1e-9 && s.res.food < eat;
+      if (eat > 0) this.flow('food', 'Жители едят', -Math.min(eat, s.res.food), s.pop);
       s.res.food = Math.max(0, s.res.food - eat);
       if (this.hungry && !wasHungry) G.emit('hunger', true);
       if (!this.hungry && wasHungry) G.emit('hunger', false);
@@ -657,6 +664,41 @@
       return (B.marketSpeed * n * this.fedMult()) / this.valueOf(this.s.market.from);
     },
 
+    // ---------- мастерская ↔ ресурс: у каждого ресурса не больше одной мастерской
+    claimedBy(k) {
+      for (const [i, b] of this.bldAt) if (b.node === k) return i;
+      return -1;
+    },
+    freeNodeFor(type, i) {
+      const def = G.BUILDINGS[type], w = this.w;
+      if (!def.near) return -1;
+      const x = i % w.W, y = (i / w.W) | 0;
+      let best = -1, bd = Infinity;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w.W || ny >= w.H) continue;
+        const j = ny * w.W + nx, k = w.nodeAt[j];
+        if (k < 0 || !def.near.includes(w.nodes[k].type) || !this.isRevealedTile(j)) continue;
+        const owner = this.claimedBy(k);
+        if (owner >= 0 && owner !== i) continue;
+        const d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = k; }
+      }
+      return best;
+    },
+    // старые сохранения и снос: раздать свободные ресурсы мастерским без привязки
+    bindWorkshops() {
+      const used = new Set();
+      for (const [, b] of this.bldAt) {
+        if (b.node >= 0 && !used.has(b.node) && this.w.nodes[b.node]) used.add(b.node);
+        else b.node = -1;
+      }
+      for (const [i, b] of this.bldAt) {
+        if (!G.BUILDINGS[b.t].near || b.node >= 0) continue;
+        b.node = this.freeNodeFor(b.t, i);
+      }
+    },
+
     // ---------- строительство
     nearOk(type, i) {
       const def = G.BUILDINGS[type];
@@ -693,8 +735,13 @@
       if (G.BUILDINGS[type].water && !this.nearWater(i)) return { ok: false, reason: 'Нужно ставить у воды' };
       const need = G.BUILDINGS[type].lvl || 1;
       if (need > this.s.hallLvl) return { ok: false, reason: `Нужно главное здание ${G.roman(need)}: ${G.HALL[need - 1].name}` };
-      if (!this.nearOk(type, i)) {
-        const need = G.BUILDINGS[type].near.map((t) => G.NODES[t].name.toLowerCase()).join(' или ');
+      if (G.BUILDINGS[type].near && this.freeNodeFor(type, i) < 0) {
+        const def = G.BUILDINGS[type];
+        if (this.nearOk(type, i)) {
+          const gen = def.near.map((t) => G.NODES[t].gen).join(' или ');
+          return { ok: false, reason: `У ${gen} рядом уже есть ${def.name.toLowerCase()} — нужен другой` };
+        }
+        const need = def.near.map((t) => G.NODES[t].name.toLowerCase()).join(' или ');
         return { ok: false, reason: 'Нужно рядом (2 клетки): ' + need };
       }
       const cost = this.costOf(type);
@@ -707,7 +754,7 @@
       if (!chk.ok) return chk;
       this.pay(this.costOf(type));
       if (type === 'road') this.roads[i] = 1;
-      else this.bldAt.set(i, { t: type, w: 0, stalled: false });
+      else this.bldAt.set(i, { t: type, w: 0, stalled: false, node: G.BUILDINGS[type].near ? this.freeNodeFor(type, i) : -1 });
       this.s.stats.built++;
       this.recalc();
       G.emit('tile', i);

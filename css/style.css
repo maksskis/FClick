@@ -244,7 +244,7 @@ body[data-tool="hand"] #world { cursor: pointer; }
 .mk-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; align-items: center; min-height: 32px; }
 .mk-lab { color: var(--dim); font-size: 13px; }
 .mk-val { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.mk-res { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.mk-res { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; width: 100%; }
 .mk-r { min-height: 32px; padding: 4px 6px; justify-content: center; gap: 5px; font-size: 13px; }
 .mk-r img.ic { width: 16px; height: 16px; }
 .mk-r span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -319,7 +319,11 @@ body[data-tool="hand"] #world { cursor: pointer; }
   .tool { width: 50px; height: 50px; }
   .tool img { width: 32px; height: 32px; }
 }
-@media (max-width: 1360px) and (min-width: 761px) {
+@media (max-width: 1300px) and (min-width: 761px) {
+  .tool { width: 42px !important; height: 42px !important; }
+  #tools { gap: 6px; }
+}
+@media (max-width: 1400px) and (min-width: 761px) {
   #toolbar { gap: 10px; padding-left: 10px; padding-right: 10px; }
   .tool { width: 46px; height: 46px; }
   .btn.action { width: 140px; padding-left: 44px; }

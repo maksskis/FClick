@@ -374,7 +374,7 @@
         if (e.key === 'Enter') { const b = document.querySelector('#modal.show .btn.primary'); if (b) { e.preventDefault(); b.click(); } }
         return;
       }
-      const map = { '1': 'hand', '2': 'road', '3': 'house', '4': 'sawmill', '5': 'mason', '6': 'kitchen', '7': 'mine', m: 'market', 'ь': 'market', '8': 'manor', '9': 'tower', '0': 'obelisk', x: 'demolish', 'ч': 'demolish' };
+      const map = { '1': 'hand', '2': 'road', '3': 'house', '4': 'sawmill', '5': 'mason', '6': 'kitchen', '7': 'mine', m: 'market', 'ь': 'market', k: 'smokehouse', 'л': 'smokehouse', '8': 'manor', '9': 'tower', '0': 'obelisk', x: 'demolish', 'ч': 'demolish' };
       const k = e.key.toLowerCase();
       if (map[k]) { G.UI.setTool(map[k]); return; }
       if (e.key === 'Escape') { if (R.roadStart >= 0) cancelRoad(); else G.UI.setTool('hand'); return; }

@@ -531,11 +531,15 @@
       // подсказка зон для производственных зданий
       const def = G.BUILDINGS[tool];
       if (def && def.near) {
-        ctx.fillStyle = 'rgba(242,240,234,0.06)';
-        for (const n of w.nodes) {
+        for (let k = 0; k < w.nodes.length; k++) {
+          const n = w.nodes[k];
           if (!def.near.includes(n.type) || !g.isRevealedTile(n.i)) continue;
-          ctx.fillRect((n.x - 2) * TS, (n.y - 2) * TS, TS * 5, TS * 5);
-          ctx.strokeStyle = 'rgba(242,240,234,0.5)';
+          const taken = g.claimedBy(k) >= 0;
+          if (!taken) {
+            ctx.fillStyle = 'rgba(242,240,234,0.06)';
+            ctx.fillRect((n.x - 2) * TS, (n.y - 2) * TS, TS * 5, TS * 5);
+          }
+          ctx.strokeStyle = taken ? 'rgba(238,90,82,0.7)' : 'rgba(242,240,234,0.5)';
           ctx.lineWidth = 1;
           ctx.strokeRect(n.x * TS + 0.5, n.y * TS + 0.5, TS - 1, TS - 1);
         }
@@ -559,6 +563,10 @@
       }
       if (tool === 'hand') {
         const k = w.nodeAt[i], b = g.bldAt.get(i);
+        let pair = -1;
+        if (b && b.node >= 0) pair = w.nodes[b.node].i;
+        else if (k >= 0) pair = g.claimedBy(k);
+        if (pair >= 0) this.dashLine(ctx, i, pair);
         if (k >= 0 || (b && G.BUILDINGS[b.t].worker)) this.outline(ctx, x, y, '#f2f0ea');
         else this.outline(ctx, x, y, 'rgba(242,240,234,0.35)');
       } else if (tool === 'demolish') {
@@ -623,6 +631,16 @@
       this.outline(ctx, h.x, h.y, '#f2f0ea');
       const n = this.roadPreview.pave.length;
       this.label = { x: h.x, y: h.y, parts: n ? [{ text: n + ' кл.' }].concat(this.costParts(g.roadCost(n))) : [{ text: 'Дорога уже есть' }] };
+    },
+
+    // пунктир между мастерской и её ресурсом
+    dashLine(ctx, a, b) {
+      const W = G.Game.w.W;
+      const ax = (a % W) * TS + 8, ay = ((a / W) | 0) * TS + 8, bx = (b % W) * TS + 8, by = ((b / W) | 0) * TS + 8;
+      const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 3));
+      ctx.fillStyle = 'rgba(242,240,234,0.8)';
+      for (let j = 0; j <= n; j += 2) ctx.fillRect(Math.round(ax + ((bx - ax) * j) / n), Math.round(ay + ((by - ay) * j) / n), 1, 1);
+      this.outline(ctx, b % W, (b / W) | 0, 'rgba(242,240,234,0.7)');
     },
 
     outline(ctx, x, y, col, size) {

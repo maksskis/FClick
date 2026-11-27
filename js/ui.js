@@ -18,6 +18,7 @@
     { id: 'sawmill', key: '4', icon: 'sawmill' },
     { id: 'mason', key: '5', icon: 'mason' },
     { id: 'kitchen', key: '6', icon: 'kitchen' },
+    { id: 'smokehouse', key: 'K', icon: 'smokehouse' },
     { id: 'mine', key: '7', icon: 'mine' },
     { id: 'market', key: 'M', icon: 'market' },
     { id: 'manor', key: '8', icon: 'manor' },
@@ -272,7 +273,7 @@
       if (!G.BUILDINGS[t.id]) return `<h4>${t.name}</h4><p>${t.desc}</p><div class="row dim">Клавиша: ${t.key}</div>`;
       const d = G.BUILDINGS[t.id];
       let html = `<h4>${d.name}</h4><p>${d.desc}</p><div class="row">Стоимость: ${this.costHtml(g.costOf(t.id))}</div>`;
-      if (d.near) html += `<div class="row">Ставить рядом с: <b>${d.near.map((n) => G.NODES[n].name.toLowerCase()).join(' или ')}</b></div>`;
+      if (d.near) html += `<div class="row">Ставить рядом с: <b>${d.near.map((n) => G.NODES[n].name.toLowerCase()).join(' или ')}</b></div><div class="row dim">На один ресурс — одна такая постройка.</div>`;
       if (d.water) html += `<div class="row">Ставить: <b>у воды</b></div>`;
       if (t.id === 'road') html += `<div class="row">Бонус дорог сейчас: <b>+${Math.round(g.roadBonus() * 100)}%</b> к добыче ресурсов рядом с дорогой</div>`;
       if (d.input) {
@@ -423,6 +424,7 @@
         return head + `<h4>${icon('node_' + n.type, 'big')} ${def.name}</h4>
           <div class="row">Добыча: ${resIcon(def.res)} <b>${(on ? g.nodeRate(k) : def.rate * g.prodMult(def.res) * (conn ? 1 + g.roadBonus() : 1)).toFixed(2)}/с</b></div>
           <div class="row">Житель: <b>${on ? 'работает' : 'нет'}</b></div>
+          ${(() => { const owner = g.claimedBy(k); const bt = Object.keys(G.BUILDINGS).find((t) => (G.BUILDINGS[t].near || []).includes(n.type)); if (!bt) return ''; return owner >= 0 ? `<div class="row">Мастерская: <b>${G.BUILDINGS[g.bldAt.get(owner).t].name.toLowerCase()}</b></div>` : `<div class="row dim">Можно поставить: ${G.BUILDINGS[bt].name.toLowerCase()}</div>`; })()}
           <div class="row ${conn ? '' : 'dim'}">${conn ? `Дорога: <b>+${Math.round(g.roadBonus() * 100)}%</b> к добыче` : `Без дороги. Проведите её от главного здания: +${Math.round(g.roadBonus() * 100)}% к добыче`}</div>
           <div class="hint">${on ? 'Клик — снять жителя' : g.idle > 0 ? 'Клик — поставить жителя' : 'Нет свободных жителей'}</div>`;
       }

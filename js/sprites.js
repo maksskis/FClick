@@ -270,6 +270,25 @@
     '................',
   ];
 
+  S.smokehouse = [
+    '................',
+    '................',
+    '.........kk.....',
+    '.........kdk....',
+    '....kkkkkkdk....',
+    '...kgggggggk....',
+    '..kgggggggggk...',
+    '.kkkkkkkkkkkkk..',
+    '..kwwwwwwwwwk...',
+    '..kwkkwwwkkwkddd',
+    '..kwkowwwkDwkdod',
+    '..kwkkwwwkDwkdod',
+    '..kWWWWWWkDWkd.d',
+    '..kkkkkkkkkkkd.d',
+    '................',
+    '................',
+  ];
+
   S.mine = [
     '................',
     '................',
@@ -594,6 +613,16 @@
     'kkrkrkk',
     'krkkkrk',
     'kkkkkkk',
+  ];
+  S.ic_smoked = [
+    '........',
+    '..kkk..k',
+    '.kooobkb',
+    'kwoooobk',
+    'kooooobk',
+    '.kbbbbkb',
+    '..kkk..k',
+    '........',
   ];
   S.ic_torch = [
     '...o....',
