@@ -131,12 +131,57 @@
       puff(x, y);
       return;
     }
+    if (tool === 'road') return roadClick(i, err);
     if (G.BUILDINGS[tool]) {
+      const cost = g.costOf(tool);
       const r = g.build(tool, i);
       if (!r.ok) return err(r.reason);
       G.Audio.build();
       puff(x, y);
+      R.addCostFloat(x * TS + 8, y * TS + 2, cost);
     }
+  }
+
+  // Дорога: первый клик — начало, второй — конец; путь прокладывается сам, потом вопрос «Строить?»
+  function roadClick(i, err) {
+    const g = G.Game, w = g.w;
+    if (R.roadPending) return;
+    if (R.roadStart < 0) {
+      if (!g.roadEndOk(i)) return err('Отсюда дорогу не начать');
+      R.roadStart = i;
+      R.roadPreview = null;
+      G.Audio.tick();
+      return;
+    }
+    const res = g.findRoad(R.roadStart, i);
+    if (!res) return err('Сюда дорогу не проложить');
+    if (!res.pave.length) { cancelRoad(); return err('Дорога здесь уже есть'); }
+    R.roadPending = res;
+    G.UI.confirmRoad(res, () => {
+      const r = g.buildRoad(res.pave);
+      if (!r.ok) { G.Audio.error(); G.UI.toast(r.reason, 'bad'); return; }
+      G.Audio.build();
+      for (const t of res.pave) puff(t % w.W, (t / w.W) | 0);
+      const last = res.pave[res.pave.length - 1];
+      R.addCostFloat((last % w.W) * TS + 8, ((last / w.W) | 0) * TS + 2, r.cost);
+    }, cancelRoad);
+  }
+
+  function cancelRoad() {
+    R.roadStart = -1;
+    R.roadPreview = null;
+    R.roadPending = null;
+  }
+  G.cancelRoad = cancelRoad;
+
+  function updateRoadPreview() {
+    if (R.tool !== 'road' || R.roadStart < 0 || R.roadPending || !R.hover) return;
+    const w = G.Game.w, h = R.hover;
+    if (h.x < 0 || h.y < 0 || h.x >= w.W || h.y >= w.H) { R.roadPreview = null; return; }
+    const key = h.y * w.W + h.x;
+    if (R.roadPreviewKey === key + ':' + R.roadStart) return;
+    R.roadPreviewKey = key + ':' + R.roadStart;
+    R.roadPreview = G.Game.findRoad(R.roadStart, key);
   }
 
   function puff(x, y) {
@@ -145,20 +190,10 @@
     }
   }
 
-  function paintRoad(x, y) {
-    const g = G.Game, w = g.w;
-    if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
-    const i = y * w.W + x;
-    if (g.roads[i]) return;
-    const r = g.build('road', i);
-    if (r.ok) { G.Audio.tick(); puff(x, y); }
-    return r;
-  }
-
   // ---------- ввод
   function bindInput(canvas) {
     const pointers = new Map();
-    let drag = null, pinch = null, lastTile = null;
+    let drag = null, pinch = null;
 
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -171,14 +206,7 @@
         drag = null;
         return;
       }
-      if (e.button === 2 && G.R.tool !== 'hand') { G.UI.setTool('hand'); drag = null; return; }
-      const paint = G.R.tool === 'road' && e.button === 0;
-      drag = { x: e.clientX, y: e.clientY, cx: R.cam.x, cy: R.cam.y, moved: false, paint, button: e.button, type: e.pointerType };
-      if (paint) {
-        const [tx, ty] = R.screenToTile(e.clientX, e.clientY);
-        lastTile = tx + ',' + ty;
-        drag.first = { tx, ty };
-      }
+      drag = { x: e.clientX, y: e.clientY, cx: R.cam.x, cy: R.cam.y, moved: false, button: e.button, type: e.pointerType };
     });
 
     canvas.addEventListener('pointermove', (e) => {
@@ -198,23 +226,16 @@
       R.hover = { x: tx, y: ty };
       if (drag) {
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-        if (!drag.moved && Math.hypot(dx, dy) > (drag.type === 'touch' ? 10 : 6)) {
-          drag.moved = true;
-          if (drag.paint && drag.first) { paintRoad(drag.first.tx, drag.first.ty); drag.first = null; }
-        }
+        if (!drag.moved && Math.hypot(dx, dy) > (drag.type === 'touch' ? 10 : 6)) drag.moved = true;
         if (drag.moved) {
-          if (drag.paint) {
-            const key = tx + ',' + ty;
-            if (key !== lastTile) { lastTile = key; paintRoad(tx, ty); }
-          } else {
-            R.cam.x = drag.cx - dx / R.cam.zoom;
-            R.cam.y = drag.cy - dy / R.cam.zoom;
-            R.clampCam();
-          }
+          R.cam.x = drag.cx - dx / R.cam.zoom;
+          R.cam.y = drag.cy - dy / R.cam.zoom;
+          R.clampCam();
         }
       }
+      updateRoadPreview();
       if (e.pointerType !== 'touch') {
-        if (!drag || !drag.moved || drag.paint) G.UI.showTip(() => G.UI.tileTip(R.hover.x, R.hover.y), e.clientX, e.clientY);
+        if (!drag || !drag.moved) G.UI.showTip(() => G.UI.tileTip(R.hover.x, R.hover.y), e.clientX, e.clientY);
         else G.UI.hideTip();
       }
     });
@@ -222,6 +243,10 @@
     const end = (e) => {
       pointers.delete(e.pointerId);
       if (pinch) { if (pointers.size < 2) pinch = null; drag = null; return; }
+      if (drag && !drag.moved && e.type === 'pointerup' && drag.button === 2) {
+        if (R.roadStart >= 0 && !R.roadPending) cancelRoad();
+        else if (R.tool !== 'hand') G.UI.setTool('hand');
+      }
       if (drag && !drag.moved && e.type === 'pointerup' && drag.button === 0) {
         const [tx, ty] = R.screenToTile(e.clientX, e.clientY);
         clickTile(tx, ty, e.clientX, e.clientY);
@@ -229,6 +254,7 @@
         const fog = tx >= 0 && ty >= 0 && tx < w.W && ty < w.H && !G.Game.s.revealed[w.region[ty * w.W + tx]];
         if (e.pointerType === 'touch') {
           R.hover = { x: tx, y: ty };
+          updateRoadPreview();
           // при тапах по туману прогресс и так виден на карте — подсказку не показываем
           if (fog) G.UI.hideTip();
           else G.UI.showTip(() => G.UI.tileTip(tx, ty), e.clientX, e.clientY - 40, 1800);
@@ -249,12 +275,13 @@
     window.addEventListener('keydown', (e) => {
       if (G.Prestige.mode || document.getElementById('modal').classList.contains('show')) {
         if (e.key === 'Escape') G.UI.closeModal();
+        if (e.key === 'Enter') { const b = document.querySelector('#modal.show .btn.primary'); if (b) { e.preventDefault(); b.click(); } }
         return;
       }
       const map = { '1': 'hand', '2': 'road', '3': 'house', '4': 'sawmill', '5': 'mason', '6': 'kitchen', '7': 'mine', '8': 'manor', '9': 'tower', '0': 'obelisk', x: 'demolish', 'ч': 'demolish' };
       const k = e.key.toLowerCase();
       if (map[k]) { G.UI.setTool(map[k]); return; }
-      if (e.key === 'Escape') { G.UI.setTool('hand'); return; }
+      if (e.key === 'Escape') { if (R.roadStart >= 0) cancelRoad(); else G.UI.setTool('hand'); return; }
       if (e.key === '+' || e.key === '=') R.zoomAt(R.cssW / 2, R.cssH / 2, 1.2);
       if (e.key === '-' || e.key === '_') R.zoomAt(R.cssW / 2, R.cssH / 2, 1 / 1.2);
       keys[e.code] = true;

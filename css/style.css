@@ -63,6 +63,8 @@ body[data-tool="hand"] #world { cursor: pointer; }
 .chip .rate { font-size: 13px; color: var(--dim); }
 .chip .rate.neg { color: var(--bad); }
 .chip.product { background: var(--panel2); }
+.chip.spent { animation: spent .6s steps(2); }
+@keyframes spent { 50% { background: #3a1e1c; box-shadow: 0 -2px 0 0 var(--bad), 0 2px 0 0 var(--bad), -2px 0 0 0 var(--bad), 2px 0 0 0 var(--bad); } }
 
 /* ---------- кнопки */
 .btn {
@@ -154,6 +156,11 @@ body[data-tool="hand"] #world { cursor: pointer; }
   background: rgba(0,0,0,0.72); place-items: center; padding: 16px;
 }
 #modal.show { display: grid; }
+#modal.light { background: rgba(0,0,0,0.18); place-items: end center; padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+#modal.light .modal-box { width: min(360px, 100%); padding: 14px 16px; }
+#modal.light .modal-box h2 { font-size: 19px; margin-bottom: 8px; }
+#modal.light .modal-body p { margin-bottom: 6px; }
+#modal.light .modal-btns { margin-top: 10px; }
 .modal-box { width: min(460px, 100%); padding: 20px 22px; }
 .modal-box h2 { margin: 0 0 12px; font-size: 24px; font-weight: 700; text-wrap: balance; }
 .modal-body p { margin: 0 0 10px; line-height: 1.45; color: var(--text2); }
@@ -198,7 +205,7 @@ body[data-tool="hand"] #world { cursor: pointer; }
 .skill.max img { filter: invert(1) brightness(.15); }
 
 @media (prefers-reduced-motion: reduce) {
-  #btn-voyage, .skill.afford, .toast { animation: none; }
+  #btn-voyage, .skill.afford, .toast, .chip.spent { animation: none; }
 }
 
 /* ---------- узкие экраны */
@@ -221,6 +228,7 @@ body[data-tool="hand"] #world { cursor: pointer; }
   .btn.action > img.ic { top: 10px; }
   #map-ctrl { bottom: 170px; right: 10px; }
   #toasts { top: 96px; }
+  #modal.light { padding-bottom: calc(160px + env(safe-area-inset-bottom)); }
   .skill { width: 42px; height: 42px; }
   .skill img { width: 24px; height: 24px; }
   .skill .lvl { top: 46px; font-size: 12px; }

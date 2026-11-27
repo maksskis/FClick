@@ -81,7 +81,10 @@
       }
       return out.join(', ');
     },
-    pay(cost) { for (const r in cost) this.s.res[r] -= cost[r]; },
+    pay(cost) {
+      for (const r in cost) this.s.res[r] -= cost[r];
+      G.emit('spent', cost);
+    },
 
     // ---------- новый остров / загрузка
     freshState() {
@@ -389,7 +392,7 @@
       const cost = this.callCost();
       if (this.s.pop >= this.cap) return { ok: false, reason: 'Нет свободных мест — постройте дом' };
       if (this.s.res.food < cost) return { ok: false, reason: 'Не хватает еды: нужно ' + cost };
-      this.s.res.food -= cost;
+      this.pay({ food: cost });
       this.s.pop++;
       this.s.stats.called++;
       this.addPerson();
@@ -399,7 +402,7 @@
     buyPick() {
       const c = this.pickCost();
       if (this.s.res.gold < c) return { ok: false, reason: 'Не хватает золота: нужно ' + c };
-      this.s.res.gold -= c;
+      this.pay({ gold: c });
       this.s.pick++;
       return { ok: true };
     },
@@ -446,6 +449,70 @@
       this.recalc();
       G.emit('tile', i);
       return { ok: true };
+    },
+
+    // ---------- дороги: от точки до точки по кратчайшему пути
+    roadPassable(i) {
+      const w = this.w;
+      return this.isRevealedTile(i) && !!w.land[i] && w.nodeAt[i] < 0 && !this.bldAt.has(i);
+    },
+    roadEndOk(i) { return this.roadPassable(i) || (this.bldAt.has(i) && this.isRevealedTile(i)); },
+    roadCost(n) {
+      const c = this.costOf('road'), out = {};
+      for (const r in c) out[r] = c[r] * n;
+      return out;
+    },
+
+    // Дейкстра по (клетка, направление): готовая дорога чуть дешевле, поворот чуть дороже —
+    // путь выходит кратчайшим и без лишних зигзагов. Здания — только начало и конец.
+    findRoad(a, b) {
+      const w = this.w, W = w.W, H = w.H, N = W * H;
+      if (!this.roadEndOk(a) || !this.roadEndOk(b)) return null;
+      const finish = (route) => ({ route, pave: route.filter((i) => !this.roads[i] && !this.bldAt.has(i)) });
+      if (a === b) return this.roadPassable(a) ? finish([a]) : null;
+      const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const dist = new Float64Array(N * 5).fill(Infinity);
+      const prev = new Int32Array(N * 5).fill(-1);
+      const heap = new G.Heap();
+      const s0 = a * 5 + 4;
+      dist[s0] = 0;
+      heap.push(0, s0);
+      let end = -1;
+      while (heap.size) {
+        const st = heap.pop(), d = heap.lastKey;
+        if (d > dist[st]) continue;
+        const i = (st / 5) | 0, dir = st % 5;
+        if (i === b) { end = st; break; }
+        if (i !== a && !this.roadPassable(i)) continue;
+        const x = i % W, y = (i / W) | 0;
+        for (let nd = 0; nd < 4; nd++) {
+          const nx = x + DIRS[nd][0], ny = y + DIRS[nd][1];
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const j = ny * W + nx;
+          if (j !== b && !this.roadPassable(j)) continue;
+          let step = this.roads[j] ? 0.9 : 1;
+          if (dir !== 4 && dir !== nd) step += 0.05;
+          const ns = j * 5 + nd;
+          if (d + step < dist[ns]) { dist[ns] = d + step; prev[ns] = st; heap.push(d + step, ns); }
+        }
+      }
+      if (end < 0) return null;
+      const route = [];
+      for (let st = end; st >= 0; st = prev[st]) route.push((st / 5) | 0);
+      return finish(route.reverse());
+    },
+
+    buildRoad(pave) {
+      const cost = this.roadCost(pave.length);
+      if (!pave.length) return { ok: false, reason: 'Дорога здесь уже есть' };
+      if (!this.canAfford(cost)) return { ok: false, reason: 'Не хватает: ' + this.missing(cost) };
+      for (const i of pave) if (!this.roadPassable(i) || this.roads[i]) return { ok: false, reason: 'Путь изменился — проложите заново' };
+      this.pay(cost);
+      for (const i of pave) this.roads[i] = 1;
+      this.s.stats.built += pave.length;
+      this.recalc();
+      for (const i of pave) G.emit('tile', i);
+      return { ok: true, cost };
     },
 
     demolish(i) {

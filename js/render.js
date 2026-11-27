@@ -4,11 +4,12 @@
   const T = G.T, TS = 16;
 
   const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-  // Фон минимальный и бесцветный: цвет есть только у ресурсов
+  // Суша минимальная и бесцветная, вода синяя — это граница острова; цвет ещё только у ресурсов
   const C = {
     land: hex('#272725'), land2: hex('#2a2a28'), dot: hex('#353532'), coast: hex('#55534e'),
     flower: hex('#9a9893'), flower2: hex('#45443f'),
-    water: hex('#0b0b0b'), wave: hex('#191919'), foam: hex('#2a2a29'),
+    deep: hex('#0a1020'), deep2: hex('#0f1830'), deep3: hex('#080d1a'),
+    sh: hex('#11213b'), sh2: hex('#162a4a'), sh3: hex('#1d3659'), foam: hex('#5d7a99'),
     road: hex('#4a4945'), road2: hex('#3a3936'), road3: hex('#5a5955'),
   };
   // туман: обычный и «изучаемый» (соседний)
@@ -23,6 +24,10 @@
     staticC: null, worldC: null, fogC: null,
     hover: null, // {x, y}
     tool: 'hand',
+    roadStart: -1, // клетка начала дороги
+    roadPreview: null, // {route, pave} до клетки под курсором
+    roadPending: null, // путь, ожидающий подтверждения
+    label: null, // подпись у курсора: {x, y, parts:[{icon,text,bad}]}
     floats: [], sparks: [], mists: [], smokes: [], revealAnims: [],
     time: 0,
 
@@ -85,14 +90,21 @@
                 }
                 // тонкая береговая линия
                 if ((!nl && px === 0) || (!nr && px === 15) || (!nu && py === 0) || (!nd && py === 15)) c = C.coast;
+              } else if (w.tiles[y * W + x] === G.T.DEEP) {
+                c = C.deep;
+                const wave = (gx + ((gy / 4) | 0) * 7) % 29 < 3 && gy % 4 === 0 && G.hash(gx >> 4, gy >> 2, seed + 3) < 0.35;
+                if (wave) c = C.deep2; else if (n < 0.02) c = C.deep3;
               } else {
-                c = C.water;
-                const wave = gy % 5 === 0 && (gx + ((gy / 5) | 0) * 7) % 21 < 3 && G.hash(gx >> 4, gy, seed + 3) < 0.4;
-                if (wave) c = C.wave;
+                c = C.sh;
+                const wave = (gx + ((gy / 3) | 0) * 5) % 19 < 3 && gy % 3 === 0 && G.hash(gx >> 3, gy >> 2, seed + 5) < 0.45;
+                if (wave) c = C.sh2;
+                // пена у берега
                 let e = 99;
                 if (nl) e = Math.min(e, px); if (nr) e = Math.min(e, 15 - px);
                 if (nu) e = Math.min(e, py); if (nd) e = Math.min(e, 15 - py);
-                if (e === 1 && (px + py) % 2 === 0) c = C.foam;
+                if (e === 0) c = (px + py) % 2 === 0 ? C.foam : C.sh3;
+                else if (e === 1) c = n < 0.5 ? C.sh3 : C.sh2;
+                else if (e === 2 && n < 0.3) c = C.sh2;
               }
               const o = (gy * PW + gx) * 4;
               d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
@@ -256,8 +268,13 @@
     // ---------- эффекты
     addFloat(wx, wy, text, opts) {
       opts = opts || {};
-      this.floats.push({ x: wx, y: wy, text, t: 0, life: opts.life || 1.1, color: opts.color || '#f2efe6', size: opts.size || 14, vy: opts.vy || -22 });
+      this.floats.push({ x: wx, y: wy, text, parts: opts.parts, t: 0, life: opts.life || 1.1, color: opts.color || '#f2f0ea', size: opts.size || 14, vy: opts.vy || -22 });
       if (this.floats.length > 60) this.floats.shift();
+    },
+    // «−15 [дерево] −5 [камень]» над местом постройки
+    addCostFloat(wx, wy, cost) {
+      const parts = Object.keys(cost).map((r) => ({ icon: 'ic_' + r, text: '−' + cost[r] }));
+      this.addFloat(wx, wy, '', { parts, life: 1.6, size: 15, vy: -18, color: '#ee9a92' });
     },
     newMist(init) {
       const w = G.Game.w;
@@ -307,6 +324,7 @@
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       this.drawRegionMarkers(ctx);
+      this.drawLabel(ctx);
       this.drawFloats(ctx, dt);
     },
 
@@ -318,7 +336,7 @@
         const x = tx0 + Math.floor(Math.random() * (tx1 - tx0 + 1)), y = ty0 + Math.floor(Math.random() * (ty1 - ty0 + 1));
         const i = y * w.W + x;
         if (w.land[i] || !g.s.revealed[w.region[i]]) continue;
-        this.sparks.push({ x: x * TS + Math.floor(Math.random() * TS), y: y * TS + Math.floor(Math.random() * TS), t: 0, life: 0.7, vy: 0, c: '#3a3a38', water: true });
+        this.sparks.push({ x: x * TS + Math.floor(Math.random() * TS), y: y * TS + Math.floor(Math.random() * TS), t: 0, life: 0.7, vy: 0, c: '#4d6f96', water: true });
       }
     },
 
@@ -439,50 +457,96 @@
     drawHover(ctx) {
       const g = G.Game, w = g.w, h = this.hover;
       const tool = this.tool;
+      this.label = null;
       // подсказка зон для производственных зданий
       const def = G.BUILDINGS[tool];
       if (def && def.near) {
-        ctx.fillStyle = 'rgba(242,239,230,0.06)';
+        ctx.fillStyle = 'rgba(242,240,234,0.06)';
         for (const n of w.nodes) {
           if (!def.near.includes(n.type) || !g.isRevealedTile(n.i)) continue;
           ctx.fillRect((n.x - 2) * TS, (n.y - 2) * TS, TS * 5, TS * 5);
-          ctx.strokeStyle = 'rgba(242,239,230,0.5)';
+          ctx.strokeStyle = 'rgba(242,240,234,0.5)';
           ctx.lineWidth = 1;
           ctx.strokeRect(n.x * TS + 0.5, n.y * TS + 0.5, TS - 1, TS - 1);
         }
       }
+      if (tool === 'road') { this.drawRoadTool(ctx); return; }
       if (!h) return;
       const { x, y } = h;
       if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
       const i = y * w.W + x, rid = w.region[i];
+      if (rid < 0) return;
       if (!g.s.revealed[rid]) {
         if (g.explorable(rid)) {
-          ctx.fillStyle = 'rgba(242,239,230,0.07)';
+          ctx.fillStyle = 'rgba(242,240,234,0.07)';
           for (const t of w.regions[rid].tiles) ctx.fillRect((t % w.W) * TS, ((t / w.W) | 0) * TS, TS, TS);
         }
         return;
       }
       if (tool === 'hand') {
         const k = w.nodeAt[i], b = g.bldAt.get(i);
-        if (k >= 0 || (b && G.BUILDINGS[b.t].worker)) this.outline(ctx, x, y, '#f2efe6');
-        else this.outline(ctx, x, y, 'rgba(242,239,230,0.35)');
+        if (k >= 0 || (b && G.BUILDINGS[b.t].worker)) this.outline(ctx, x, y, '#f2f0ea');
+        else this.outline(ctx, x, y, 'rgba(242,240,234,0.35)');
       } else if (tool === 'demolish') {
         const can = g.roads[i] || (g.bldAt.has(i) && g.bldAt.get(i).t !== 'hall');
         this.outline(ctx, x, y, can ? '#ee5a52' : 'rgba(238,90,82,0.35)');
+        if (can) this.label = { x, y, parts: [{ text: 'Снести', bad: true }] };
       } else if (def) {
         const chk = g.canBuild(tool, i);
         ctx.globalAlpha = 0.65;
-        if (tool === 'road') {
-          ctx.fillStyle = '#4a4945';
-          ctx.fillRect(x * TS + 3, y * TS + 3, 10, 10);
-        } else ctx.drawImage(G.SPR[tool], x * TS, y * TS);
+        ctx.drawImage(G.SPR[tool], x * TS, y * TS);
         ctx.globalAlpha = 1;
         if (!chk.ok) {
           ctx.fillStyle = 'rgba(238,90,82,0.3)';
           ctx.fillRect(x * TS, y * TS, TS, TS);
         }
         this.outline(ctx, x, y, chk.ok ? '#f2f0ea' : '#ee5a52');
+        // цена прямо у курсора; если мешает не цена — короткая причина
+        this.label = { x, y, parts: chk.ok || chk.cost ? this.costParts(g.costOf(tool)) : [{ text: chk.reason, bad: true }] };
       }
+    },
+
+    costParts(cost) {
+      const g = G.Game;
+      return Object.keys(cost).map((r) => ({ icon: 'ic_' + r, text: String(cost[r]), bad: (g.s.res[r] || 0) < cost[r] }));
+    },
+
+    drawRoadTool(ctx) {
+      const g = G.Game, w = g.w, h = this.hover;
+      const path = this.roadPending || this.roadPreview;
+      if (path) {
+        const pave = new Set(path.pave);
+        for (const i of path.route) {
+          const x = i % w.W, y = (i / w.W) | 0;
+          if (pave.has(i)) {
+            ctx.globalAlpha = 0.75;
+            ctx.fillStyle = '#8a8883';
+            ctx.fillRect(x * TS + 3, y * TS + 3, 10, 10);
+            ctx.globalAlpha = 1;
+          } else this.outline(ctx, x, y, 'rgba(242,240,234,0.45)');
+        }
+      }
+      if (this.roadStart >= 0) {
+        const x = this.roadStart % w.W, y = (this.roadStart / w.W) | 0;
+        this.outline(ctx, x, y, Math.sin(this.time * 8) > 0 ? '#f2f0ea' : '#9a9893');
+      }
+      if (this.roadPending || !h || h.x < 0 || h.y < 0 || h.x >= w.W || h.y >= w.H) return;
+      const i = h.y * w.W + h.x;
+      if (w.region[i] < 0 || !g.s.revealed[w.region[i]]) return;
+      if (this.roadStart < 0) {
+        const ok = g.roadEndOk(i);
+        this.outline(ctx, h.x, h.y, ok ? '#f2f0ea' : 'rgba(238,90,82,0.6)');
+        this.label = { x: h.x, y: h.y, parts: [{ text: ok ? 'Откуда?' : 'Отсюда нельзя', bad: !ok }] };
+        return;
+      }
+      if (!this.roadPreview) {
+        this.outline(ctx, h.x, h.y, 'rgba(238,90,82,0.6)');
+        this.label = { x: h.x, y: h.y, parts: [{ text: 'Сюда не проложить', bad: true }] };
+        return;
+      }
+      this.outline(ctx, h.x, h.y, '#f2f0ea');
+      const n = this.roadPreview.pave.length;
+      this.label = { x: h.x, y: h.y, parts: n ? [{ text: n + ' кл.' }].concat(this.costParts(g.roadCost(n))) : [{ text: 'Дорога уже есть' }] };
     },
 
     outline(ctx, x, y, col) {
@@ -536,9 +600,51 @@
       ctx.globalAlpha = 1;
     },
 
+    // ряд «иконка + текст» в экранных координатах (cx — центр, cy — базовая линия)
+    drawParts(ctx, parts, cx, cy, size, color, bg) {
+      const dpr = this.dpr, fs = Math.round(size * dpr), is = Math.round(size * dpr * 1.15), gap = Math.round(4 * dpr);
+      ctx.font = `600 ${fs}px "Rubik", system-ui, sans-serif`;
+      ctx.textAlign = 'left';
+      let total = 0;
+      const ws = parts.map((p) => {
+        const tw = p.text ? ctx.measureText(p.text).width : 0;
+        const wdt = (p.icon ? is + (p.text ? 2 * dpr : 0) : 0) + tw;
+        total += wdt;
+        return wdt;
+      });
+      total += gap * (parts.length - 1);
+      let x = Math.round(cx - total / 2);
+      if (bg) {
+        const pad = 6 * dpr;
+        ctx.fillStyle = 'rgba(10,10,10,0.9)';
+        ctx.fillRect(x - pad, cy - fs - pad * 0.6, total + pad * 2, fs + pad * 1.6);
+        ctx.fillStyle = '#3a3a38';
+        ctx.fillRect(x - pad, cy + pad, total + pad * 2, dpr);
+      }
+      parts.forEach((p, k) => {
+        if (p.icon) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(G.SPR[p.icon], x, Math.round(cy - is + 2 * dpr), is, is);
+        }
+        if (p.text) {
+          const tx = x + (p.icon ? is + 2 * dpr : 0);
+          if (!bg) { ctx.fillStyle = '#000'; ctx.fillText(p.text, tx + dpr * 1.5, cy + dpr * 1.5); }
+          ctx.fillStyle = p.bad ? '#ee7a72' : color;
+          ctx.fillText(p.text, tx, cy);
+        }
+        x += ws[k] + gap;
+      });
+    },
+
+    drawLabel(ctx) {
+      const L = this.label;
+      if (!L) return;
+      const [sx, sy] = this.worldToScreen((L.x + 0.5) * TS, (L.y + 1) * TS);
+      this.drawParts(ctx, L.parts, sx * this.dpr, sy * this.dpr + 22 * this.dpr, 14, '#f2f0ea', true);
+    },
+
     drawFloats(ctx, dt) {
       const dpr = this.dpr;
-      ctx.textAlign = 'center';
       for (let k = this.floats.length - 1; k >= 0; k--) {
         const f = this.floats[k];
         f.t += dt;
@@ -546,6 +652,8 @@
         let [sx, sy] = this.worldToScreen(f.x, f.y);
         sy += f.vy * f.t;
         ctx.globalAlpha = Math.min(1, 2 * (1 - f.t / f.life));
+        if (f.parts) { this.drawParts(ctx, f.parts, sx * dpr, sy * dpr, f.size, f.color, false); continue; }
+        ctx.textAlign = 'center';
         ctx.font = `600 ${Math.round(f.size * dpr)}px "Rubik", system-ui, sans-serif`;
         ctx.fillStyle = '#04050a';
         ctx.fillText(f.text, sx * dpr + dpr * 1.5, sy * dpr + dpr * 1.5);
@@ -554,5 +662,6 @@
       }
       ctx.globalAlpha = 1;
     },
+
   });
 })();

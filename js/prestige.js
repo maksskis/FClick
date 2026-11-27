@@ -137,12 +137,12 @@
       if (this.pw && this.pw.seed === seed) return;
       const w = G.generateWorld(seed);
       const c = G.makeCanvas(w.W * 4, w.H * 4), ctx = c.getContext('2d');
-      ctx.fillStyle = '#060606';
-      ctx.fillRect(0, 0, c.width, c.height);
       for (let y = 0; y < w.H * 4; y++) for (let x = 0; x < w.W * 4; x++) {
         const i = (y >> 2) * w.W + (x >> 2);
-        if (!w.land[i]) continue;
-        ctx.fillStyle = G.hash(x, y, seed) < 0.03 ? '#3c3b38' : '#1d1d1c';
+        const n = G.hash(x, y, seed);
+        if (w.land[i]) ctx.fillStyle = n < 0.03 ? '#45443f' : '#272725';
+        else if (w.tiles[i] === G.T.SHALLOW) ctx.fillStyle = n < 0.04 ? '#1d3659' : '#11213b';
+        else ctx.fillStyle = n < 0.02 ? '#0f1830' : '#0a1020';
         ctx.fillRect(x, y, 1, 1);
       }
       for (const n of w.nodes) {

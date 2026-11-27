@@ -35,6 +35,15 @@
       this.buildToolbar();
       this.setTool('hand');
       setInterval(() => this.refreshTip(), 250);
+      G.on('spent', (cost) => {
+        for (const r in cost) {
+          const c = this.chips[r] && this.chips[r].chip;
+          if (!c) continue;
+          c.classList.remove('spent');
+          void c.offsetWidth;
+          c.classList.add('spent');
+        }
+      });
     },
 
     // ---------- подсказки
@@ -164,8 +173,8 @@
         <p>• Инструмент «рука»: клик по ресурсу ставит или снимает жителя.</p>
         <p>• Стройте дома, зовите жителей за еду.</p>
         <p>• Мастерские ставятся рядом с ресурсом и перерабатывают сырьё.</p>
-        <p>• Дорога от ратуши даёт +25% к работе соседних точек.</p>
-        <p class="dim">Мышь: перетаскивание — сдвиг карты, колесо — масштаб, ПКМ — отмена инструмента. Клавиши 1–0, X, Esc, WASD. На телефоне: двумя пальцами — сдвиг и масштаб, долгое нажатие на кнопку — подсказка.</p>`;
+        <p>• Дорога: выберите начало и конец — путь проложится сам. Дорога от ратуши даёт +25% к работе соседних точек.</p>
+        <p class="dim">Мышь: перетаскивание — сдвиг карты, колесо — масштаб, ПКМ / Esc — отмена. Enter — подтвердить. Клавиши 1–0, X, WASD. На телефоне: двумя пальцами — сдвиг и масштаб, долгое нажатие на кнопку — подсказка.</p>`;
     },
 
     updateTop() {
@@ -255,6 +264,7 @@
     },
 
     setTool(id) {
+      if (G.cancelRoad) G.cancelRoad();
       G.R.tool = id;
       for (const k in this.toolBtns) this.toolBtns[k].classList.toggle('active', k === id);
       document.body.dataset.tool = id;
@@ -291,65 +301,68 @@
       const g = G.Game, w = g.w;
       if (x < 0 || y < 0 || x >= w.W || y >= w.H) return '';
       const i = y * w.W + x, rid = w.region[i], reg = w.regions[rid];
-      if (rid < 0) return `<h4>Открытое море</h4><p>Над морем туман не рассеивается. Здесь ничего нет.</p>`;
+      if (rid < 0) return '';
       if (!g.s.revealed[rid]) {
-        if (!g.explorable(rid)) return `<h4>Туман</h4><p>Ничего не разглядеть. Сначала разведайте соседние области.</p>`;
+        if (!g.explorable(rid)) return `<div class="row dim">Туман. Сначала разведайте соседние области.</div>`;
         const cost = g.exploreCost(rid), prog = g.s.progress[rid];
-        const crit = g.critChance();
         let sight = '';
         if (g.skill('sight')) {
           const cnt = {};
           for (const k of w.regionNodes[rid]) { const t = w.nodes[k].type; cnt[t] = (cnt[t] || 0) + 1; }
           const list = Object.keys(cnt).map((t) => `${G.NODES[t].name} ×${cnt[t]}`).join(', ');
-          sight = `<div class="row">Зоркость: ${list || 'ресурсов нет'}</div>`;
+          sight = `<div class="row dim">${list || 'Ресурсов нет'}</div>`;
         }
-        return `<h4>Неизведанная область</h4><p>Туман скрывает эти земли.</p>
-          <div class="row">Разведано: <b>${Math.floor(prog)} / ${cost}</b></div>
-          <div class="row">Сила клика: <b>${g.clickPower()}</b>${crit > 0 ? ` · крит ${Math.round(crit * 100)}% ×${g.critMult()}` : ''}</div>
-          ${sight}<div class="hint">Кликайте, чтобы разведать</div>`;
+        return `<h4>Неизведанная область</h4><div class="row">Разведано: <b>${Math.floor(prog)} / ${cost}</b></div>${sight}`;
       }
+      // при стройке подсказки не нужны: цена и причина видны прямо у курсора
+      if (G.R.tool !== 'hand') return '';
       const head = `<div class="region">${reg.name}</div>`;
-      const tool = G.R.tool;
-      let body = '';
       const k = w.nodeAt[i];
       const b = g.bldAt.get(i);
       if (k >= 0) {
         const n = w.nodes[k], def = G.NODES[n.type];
         const on = g.nodeW[k];
         const conn = g.connected(i);
-        body = `<h4>${G.SPR['node_' + n.type] ? icon('node_' + n.type, 'big') : ''} ${def.name}</h4><p>${def.desc}</p>
+        return head + `<h4>${icon('node_' + n.type, 'big')} ${def.name}</h4>
           <div class="row">Добыча: ${resIcon(def.res)} <b>${(on ? g.nodeRate(k) : def.rate * g.prodMult(def.res) * (conn ? 1 + g.roadBonus() : 1)).toFixed(2)}/с</b></div>
-          <div class="row">Житель: <b>${on ? 'работает' : 'нет'}</b></div>
-          <div class="row ${conn ? '' : 'dim'}">Дорога к ратуше: ${conn ? `есть, +${Math.round(g.roadBonus() * 100)}%` : 'нет'}</div>
-          ${tool === 'hand' ? `<div class="hint">${on ? 'Клик — снять жителя' : g.idle > 0 ? 'Клик — поставить жителя' : 'Нет свободных жителей'}</div>` : ''}`;
-      } else if (b) {
+          <div class="row">Житель: <b>${on ? 'работает' : 'нет'}</b>${conn ? ` · дорога +${Math.round(g.roadBonus() * 100)}%` : ''}</div>
+          <div class="hint">${on ? 'Клик — снять жителя' : g.idle > 0 ? 'Клик — поставить жителя' : 'Нет свободных жителей'}</div>`;
+      }
+      if (b) {
         const def = G.BUILDINGS[b.t];
-        body = `<h4>${icon(b.t, 'big')} ${def.name}</h4><p>${def.desc}</p>`;
+        let body = `<h4>${icon(b.t, 'big')} ${def.name}</h4>`;
         if (def.cap) body += `<div class="row">Жильё: <b>${g.capOf(b.t)}</b> мест</div>`;
         if (def.input) {
           const io = (o) => Object.keys(o).map((r) => `${o[r]} ${resIcon(r)}`).join(' ');
           const sp = g.bldSpeed(i);
           body += `<div class="row">${io(def.input)} → ${io(def.output)} за ${(def.time / sp).toFixed(1)} с</div>
-            <div class="row">Рабочий: <b>${b.w ? 'есть' : 'нет'}</b></div>
-            <div class="row">Состояние: <b class="${b.w && b.stalled ? 'bad' : ''}">${!b.w ? 'простаивает' : b.stalled ? 'не хватает сырья' : 'работает'}</b></div>
-            <div class="row ${g.connected(i) ? '' : 'dim'}">Дорога к ратуше: ${g.connected(i) ? `есть, +${Math.round(g.roadBonus() * 100)}%` : 'нет'}</div>
-            ${tool === 'hand' ? `<div class="hint">${b.w ? 'Клик — снять рабочего' : g.idle > 0 ? 'Клик — поставить рабочего' : 'Нет свободных жителей'}</div>` : ''}`;
+            <div class="row">Состояние: <b class="${b.w && b.stalled ? 'bad' : ''}">${!b.w ? 'нет рабочего' : b.stalled ? 'не хватает сырья' : 'работает'}</b>${g.connected(i) ? ` · дорога +${Math.round(g.roadBonus() * 100)}%` : ''}</div>
+            <div class="hint">${b.w ? 'Клик — снять рабочего' : g.idle > 0 ? 'Клик — поставить рабочего' : 'Нет свободных жителей'}</div>`;
         }
         if (b.t === 'tower') body += `<div class="row">Авторазведка: +${def.autoclick} клик/с</div>`;
-        if (b.t === 'hall') body += `<div class="row">Жильё: <b>${g.capOf('hall')}</b> места</div>`;
-      } else if (g.roads[i]) {
-        body = `<h4>Дорога</h4><p>${g.roadConn[i] ? 'Соединена с ратушей.' : 'Не соединена с ратушей — бонуса нет.'}</p>`;
-      } else {
-        const terr = G.TERRAIN[w.tiles[i]];
-        body = `<h4>${terr.name}</h4><p>${terr.build ? 'Пусто. Здесь можно строить.' : 'Вода. Здесь строить нельзя.'}</p>`;
+        if (b.t === 'obelisk') body += `<div class="row">+${Math.round(def.prestige * 100)}% престижа при отплытии</div>`;
+        return head + body;
       }
-      if (G.BUILDINGS[tool] && tool !== 'hall') {
-        const chk = g.canBuild(tool, i);
-        body += `<div class="hint ${chk.ok ? '' : 'bad'}">${chk.ok ? 'Клик — построить: ' + G.BUILDINGS[tool].name.toLowerCase() : chk.reason}</div>`;
-      } else if (tool === 'demolish' && (b || g.roads[i])) {
-        body += `<div class="hint bad">${b && b.t === 'hall' ? 'Ратушу снести нельзя' : 'Клик — снести'}</div>`;
-      }
-      return head + body;
+      if (g.roads[i]) return `<div class="row">Дорога${g.roadConn[i] ? ' · соединена с ратушей' : ' · <span class="dim">не соединена с ратушей</span>'}</div>`;
+      return '';
+    },
+
+    confirmRoad(res, onBuild, onCancel) {
+      const g = G.Game, n = res.pave.length;
+      const cost = g.roadCost(n);
+      const ok = g.canAfford(cost);
+      const reuse = res.route.filter((i) => g.roads[i]).length;
+      this.modal({
+        title: 'Проложить дорогу?',
+        light: true,
+        html: `<p>Новых клеток: <b>${n}</b>${reuse ? `, ещё ${reuse} по готовой дороге` : ''}.</p>
+          <p>Стоимость: ${this.costHtml(cost)}</p>
+          ${ok ? '' : `<p class="bad">Не хватает: ${g.missing(cost)}</p>`}`,
+        buttons: ok
+          ? [{ label: 'Строить', primary: true, onClick: onBuild }, { label: 'Отмена' }]
+          : [{ label: 'Понятно', primary: true }],
+        onClose: onCancel,
+      });
     },
 
     // ---------- тосты и модальные окна
@@ -364,7 +377,9 @@
 
     modal(opts) {
       const m = $('#modal');
+      if (this.modalClose) { const f = this.modalClose; this.modalClose = null; f(); }
       m.innerHTML = '';
+      m.className = opts.light ? 'light' : '';
       const box = el('div', 'modal-box');
       box.innerHTML = `<h2>${opts.title}</h2><div class="modal-body">${opts.html}</div>`;
       const btns = el('div', 'modal-btns');
@@ -376,8 +391,16 @@
       box.appendChild(btns);
       m.appendChild(box);
       m.classList.add('show');
+      this.modalClose = opts.onClose || null;
+      const primary = btns.querySelector('.primary');
+      if (primary) primary.focus({ preventScroll: true });
     },
-    closeModal() { $('#modal').classList.remove('show'); },
+    closeModal() {
+      $('#modal').classList.remove('show');
+      const f = this.modalClose;
+      this.modalClose = null;
+      if (f) f();
+    },
 
     askVoyage(first) {
       const g = G.Game;

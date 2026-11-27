@@ -43,7 +43,7 @@
   G.BUILD_ORDER = ['road', 'house', 'sawmill', 'mason', 'kitchen', 'mine', 'manor', 'tower', 'obelisk'];
   G.BUILDINGS = {
     hall: { name: 'Ратуша', cap: 3, desc: 'Сердце поселения. Дороги, ведущие к ратуше, ускоряют добычу.' },
-    road: { name: 'Дорога', cost: { stone: 1 }, desc: 'Точки и здания, примыкающие к дороге от ратуши, работают быстрее.' },
+    road: { name: 'Дорога', cost: { stone: 2 }, desc: 'Выберите начало и конец — дорога проложится по кратчайшему пути. Цена за клетку. Точки и здания у дороги от ратуши работают быстрее.' },
     house: { name: 'Дом', cost: { wood: 15, stone: 5 }, cap: 2, desc: 'Жильё для новых жителей.' },
     sawmill: {
       name: 'Лесопилка', cost: { wood: 20, stone: 10 }, near: ['tree'], worker: true,
@@ -78,7 +78,7 @@
 
   // Баланс
   G.BAL = {
-    startRes: { wood: 30, stone: 15, food: 20 },
+    startRes: { wood: 30, stone: 20, food: 20 },
     startPop: 2,
     callBase: 10,
     callGrowth: 1.13,

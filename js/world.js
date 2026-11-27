@@ -137,8 +137,8 @@
     for (let i = 0; i < N; i++) if (land[i]) landCount++;
 
     // --- области: посев точек + многоисточниковая Дейкстра.
-    // Области покрывают сушу и прибрежную полосу (до 2 клеток от берега); открытое море — ничьё.
-    const inZone = (i) => land[i] || distLand[i] <= 2;
+    // Области покрывают сушу и прибрежную полосу (до 3 клеток от берега); открытое море — ничьё.
+    const inZone = (i) => land[i] || distLand[i] <= 3;
     const R = G.clamp(Math.round(landCount / 20), 30, 100);
     let minD = Math.sqrt(landCount / R) * 0.95;
     let seeds = [];
