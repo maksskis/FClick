@@ -749,7 +749,11 @@
       return 'locked';
     },
 
+    // престиж тратится только когда остров колонизирован (или уже в путешествии)
+    canSpendSkills() { return this.s.phase === 'voyage' || !!this.s.colonized; },
+
     buySkill(id) {
+      if (!this.canSpendSkills()) return { ok: false, reason: 'Навыки изучаются после колонизации острова — откройте все области' };
       const st = this.skillState(id);
       if (st !== 'available') return { ok: false };
       const cost = G.skillCost(id, this.skill(id));

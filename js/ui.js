@@ -124,7 +124,8 @@
 
       $('#btn-prestige').innerHTML = icon('ic_star') + '<span class="v"></span>';
       $('#btn-prestige').onclick = () => G.Prestige.open('view');
-      this.bindTip($('#btn-prestige'), () => `<h4>Паутина навыков</h4><p>Очки престижа: <b>${G.Game.s.prestige.points}</b>. Навыки действуют на всех островах.</p>`);
+      this.bindTip($('#btn-prestige'), () => `<h4>Паутина навыков</h4><p>Очки престижа: <b>${G.Game.s.prestige.points}</b>. Навыки действуют на всех островах.</p>
+        ${G.Game.canSpendSkills() ? '' : '<div class="row dim">Изучать можно после колонизации острова. Сейчас — только посмотреть.</div>'}`);
 
       $('#btn-sound').onclick = () => {
         G.Game.s.opts.muted = !G.Game.s.opts.muted;
