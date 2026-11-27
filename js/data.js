@@ -54,7 +54,7 @@
   G.BUILD_ORDER = ['road', 'house', 'sawmill', 'mason', 'kitchen', 'mine', 'market', 'manor', 'tower', 'obelisk'];
   G.BUILDINGS = {
     hall: { name: 'Главное здание', desc: 'Отсюда всё начинается. Улучшайте его кнопкой слева внизу. Дороги ведут от него к постройкам.' },
-    road: { name: 'Дорога', lvl: 1, cost: { stone: 2 }, desc: 'Протяните или кликните начало и конец — дорога проложится по кратчайшему пути. Без дороги к главному зданию постройки не работают.' },
+    road: { name: 'Дорога', lvl: 1, cost: { stone: 2 }, desc: 'Протяните или кликните начало и конец — дорога проложится по кратчайшему пути. Без дороги к главному зданию постройки не работают, а ресурсы рядом с ней добываются быстрее.' },
     house: { name: 'Дом', lvl: 1, cost: { wood: 15, stone: 5 }, cap: 2, desc: 'Жильё для новых жителей. Места появятся, когда к дому проведут дорогу.' },
     sawmill: {
       name: 'Лесопилка', lvl: 2, cost: { wood: 20, stone: 10 }, near: ['tree'], worker: true,
@@ -99,7 +99,7 @@
     nets: { name: 'Рыбацкие сети', icon: 'ic_food', max: 5, cost: { wood: 40, food: 20 }, grow: 1.9, pct: 20, desc: 'к добыче еды' },
     sieve: { name: 'Промывочные лотки', icon: 'ic_gold', max: 5, cost: { stone: 40, gold: 10 }, grow: 1.9, pct: 20, desc: 'к добыче золота' },
     carts: { name: 'Тележки', icon: 'ic_planks', max: 5, cost: { stone: 30, planks: 15 }, grow: 1.9, pct: 15, desc: 'к скорости мастерских' },
-    pavement: { name: 'Мощёные дороги', icon: 'ic_road', max: 4, cost: { stone: 50, blocks: 10 }, grow: 2, pct: 10, desc: 'к бонусу дорог' },
+    pavement: { name: 'Мощёные дороги', icon: 'ic_road', max: 4, cost: { stone: 50, blocks: 10 }, grow: 2, pct: 10, desc: 'к добыче у дорог' },
     cellars: { name: 'Погреба', icon: 'ic_house', max: 4, cost: { wood: 60, stone: 40, planks: 10 }, grow: 2, pct: -10, desc: 'к еде на жителя' },
     lighthouse: { name: 'Маяк', icon: 'ic_ship', max: 4, cost: { planks: 20, blocks: 15 }, grow: 2, pct: 15, desc: 'к скорости прибытия' },
     torches: { name: 'Факелы', icon: 'ic_torch', max: 4, cost: { wood: 40, food: 30 }, grow: 2, pct: -10, desc: 'к опасности катакомб' },
@@ -165,7 +165,7 @@
     carpenter: { name: 'Плотник', icon: 'planks', max: 5, base: 2, step: 1, pos: [0.85, 2], links: ['roads'],
       desc: '−8% к стоимости зданий за уровень.' },
     roads: { name: 'Дорожник', icon: 'road', max: 5, base: 2, step: 1, pos: [1.4, 2.9], links: [],
-      desc: '+10% к бонусу дорог за уровень.' },
+      desc: 'Ресурсы рядом с дорогой от главного здания добываются быстрее (база +25%). +10% к этому бонусу за уровень.' },
     boats: { name: 'Быстрые лодки', icon: 'ship', max: 5, base: 1, step: 1, pos: [0, 2.45], links: [],
       desc: 'Новые жители приплывают на 15% быстрее за уровень.' },
     pioneers: { name: 'Первопроходцы', icon: 'person', max: 3, base: 3, step: 2, pos: [-1.4, 2.9], links: [],

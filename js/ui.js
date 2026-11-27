@@ -274,6 +274,7 @@
       let html = `<h4>${d.name}</h4><p>${d.desc}</p><div class="row">Стоимость: ${this.costHtml(g.costOf(t.id))}</div>`;
       if (d.near) html += `<div class="row">Ставить рядом с: <b>${d.near.map((n) => G.NODES[n].name.toLowerCase()).join(' или ')}</b></div>`;
       if (d.water) html += `<div class="row">Ставить: <b>у воды</b></div>`;
+      if (t.id === 'road') html += `<div class="row">Бонус дорог сейчас: <b>+${Math.round(g.roadBonus() * 100)}%</b> к добыче ресурсов рядом с дорогой</div>`;
       if (d.input) {
         const io = (o) => Object.keys(o).map((r) => `${o[r]} ${resIcon(r)}`).join(' ');
         html += `<div class="row">Переработка: ${io(d.input)} → ${io(d.output)} за ${d.time} с</div><div class="row dim">Нужен 1 рабочий.</div>`;
@@ -421,7 +422,8 @@
         const conn = g.connected(i);
         return head + `<h4>${icon('node_' + n.type, 'big')} ${def.name}</h4>
           <div class="row">Добыча: ${resIcon(def.res)} <b>${(on ? g.nodeRate(k) : def.rate * g.prodMult(def.res) * (conn ? 1 + g.roadBonus() : 1)).toFixed(2)}/с</b></div>
-          <div class="row">Житель: <b>${on ? 'работает' : 'нет'}</b>${conn ? ` · дорога +${Math.round(g.roadBonus() * 100)}%` : ''}</div>
+          <div class="row">Житель: <b>${on ? 'работает' : 'нет'}</b></div>
+          <div class="row ${conn ? '' : 'dim'}">${conn ? `Дорога: <b>+${Math.round(g.roadBonus() * 100)}%</b> к добыче` : `Без дороги. Проведите её от главного здания: +${Math.round(g.roadBonus() * 100)}% к добыче`}</div>
           <div class="hint">${on ? 'Клик — снять жителя' : g.idle > 0 ? 'Клик — поставить жителя' : 'Нет свободных жителей'}</div>`;
       }
       if (b) {
@@ -551,26 +553,30 @@
       const give = Math.min(amtOf(this.mkAmt), Math.floor(g.s.res[m.from]));
       const rate = g.tradeRate(m.from, m.to);
       const get = Math.floor(give * rate);
-      const resBtns = (side) => G.RES_ORDER.map((r) => `<button class="mk-r ${m[side] === r ? 'sel' : ''}" data-side="${side}" data-r="${r}" title="${G.RES[r].name}">${resIcon(r)}<span>${G.fmt(g.s.res[r])}</span></button>`).join('');
+      const resBtns = (side) => G.RES_ORDER.map((r) => `<button class="btn small mk-r ${m[side] === r ? 'sel' : ''}" data-side="${side}" data-r="${r}" title="${G.RES[r].name}">${resIcon(r)}<span>${G.fmt(g.s.res[r])}</span></button>`).join('');
       const per = rate >= 1 ? `1 ${resIcon(m.from)} → ${rate.toFixed(2)} ${resIcon(m.to)}` : `${(1 / rate).toFixed(1)} ${resIcon(m.from)} → 1 ${resIcon(m.to)}`;
       const sp = g.autoTradeSpeed();
+      const rateTxt = m.from === m.to ? '<span class="bad">Выберите разные ресурсы</span>' : per;
+      const row = (label, body) => `<div class="mk-row"><div class="mk-lab">${label}</div><div class="mk-val">${body}</div></div>`;
       const html = `
-        <div class="mk-head"><h2>${icon('market', 'big')} Рынок</h2><button class="btn icon-only mk-x" aria-label="Закрыть">×</button></div>
-        <p class="dim">Бартер по курсу добычи: что дольше добывать, то дороже. Рынок берёт ${Math.round(g.marketFee() * 100)}%.</p>
-        ${b.on ? '' : '<p class="bad">Нет дороги к главному зданию — рынок закрыт.</p>'}
-        <div class="mk-lab">Отдаю</div><div class="mk-res">${resBtns('from')}</div>
-        <div class="mk-lab">Получаю</div><div class="mk-res">${resBtns('to')}</div>
-        <div class="mk-rate">${m.from === m.to ? '<span class="bad">Выберите разные ресурсы</span>' : 'Курс: ' + per}</div>
-        <div class="mk-amt">${[10, 50, 100, 500, 'half', 'all'].map((a) => `<button class="btn small ${this.mkAmt === a ? 'sel' : ''}" data-amt="${a}">${a === 'half' ? 'половину' : a === 'all' ? 'всё' : a}</button>`).join('')}</div>
-        <button class="btn primary mk-go" ${give > 0 && get > 0 && b.on && m.from !== m.to ? '' : 'disabled'}>Обменять ${give} ${resIcon(m.from)} → ${get} ${resIcon(m.to)}</button>
-        <div class="mk-auto">
-          <label class="mk-check"><input type="checkbox" id="mk-auto" ${m.auto ? 'checked' : ''}> Авто-обмен ${resIcon(m.from)} → ${resIcon(m.to)}</label>
-          <div class="mk-keep">Оставлять не меньше <button class="btn small" data-keep="-">−</button><b>${m.keep}</b><button class="btn small" data-keep="+">+</button> ${resIcon(m.from)}</div>
-          <div class="mk-trader">Торговец: <b>${b.w ? 'на месте' : 'нет'}</b> <button class="btn small mk-worker">${b.w ? 'Снять' : 'Поставить'}</button></div>
-          <div class="dim">${sp > 0 ? `Скорость: ${sp.toFixed(2)} ${resIcon(m.from)}/с` : 'Для авто-обмена нужен торговец на рынке с дорогой.'}</div>
+        <div class="up-head"><div><b>${icon('market')} Рынок</b><div class="dim">Бартер по курсу добычи · комиссия ${Math.round(g.marketFee() * 100)}%</div></div><button class="btn icon-only small mk-x" aria-label="Закрыть">×</button></div>
+        ${b.on ? '' : '<div class="mk-sec"><div class="bad">Нет дороги к главному зданию — рынок закрыт</div></div>'}
+        <div class="mk-sec">
+          ${row('Отдаю', `<div class="mk-res">${resBtns('from')}</div>`)}
+          ${row('Получаю', `<div class="mk-res">${resBtns('to')}</div>`)}
+        </div>
+        <div class="mk-sec">
+          ${row('Курс', rateTxt)}
+          ${row('Сколько', `<div class="mk-amt">${[10, 50, 100, 500, 'half', 'all'].map((a) => `<button class="btn small ${this.mkAmt === a ? 'sel' : ''}" data-amt="${a}">${a === 'half' ? '½' : a === 'all' ? 'всё' : a}</button>`).join('')}</div>`)}
+          ${row('', `<button class="btn small primary mk-go" ${give > 0 && get > 0 && b.on && m.from !== m.to ? '' : 'disabled'}>Обменять ${give} ${resIcon(m.from)} → ${get} ${resIcon(m.to)}</button>`)}
+        </div>
+        <div class="mk-sec">
+          ${row('Авто-обмен', `<button class="btn small mk-auto ${m.auto ? 'sel' : ''}">${m.auto ? 'Включён' : 'Выключен'}</button><span class="mk-note">${resIcon(m.from)} → ${resIcon(m.to)}</span>`)}
+          ${row('Оставлять', `<button class="btn small" data-keep="-">−</button><b class="mk-keep">${m.keep}</b><button class="btn small" data-keep="+">+</button><span class="mk-note">${resIcon(m.from)} не трогать</span>`)}
+          ${row('Торговец', `<button class="btn small mk-worker">${b.w ? 'Снять' : 'Поставить'}</button><span class="mk-note">${b.w ? 'на месте' : 'нет'}</span>`)}
+          ${row('Скорость', `<span class="mk-note">${sp > 0 ? `${sp.toFixed(2)} ${resIcon(m.from)} в секунду` : 'нужен торговец на рынке с дорогой'}</span>`)}
         </div>`;
       if (soft && box.dataset.html === html) return;
-      if (soft && box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
       box.dataset.html = html;
       box.innerHTML = html;
     },
@@ -579,7 +585,7 @@
       root.addEventListener('click', (e) => {
         if (e.target === root) { this.closeMarket(); return; }
         const g = G.Game, m = g.s.market;
-        const t = e.target.closest('button, input');
+        const t = e.target.closest('button');
         if (!t) return;
         if (t.classList.contains('mk-x')) { this.closeMarket(); return; }
         if (t.dataset.side) { m[t.dataset.side] = t.dataset.r; G.Audio.tick(); }
@@ -597,7 +603,7 @@
         } else if (t.classList.contains('mk-worker')) {
           const r = g.toggleBuilding(this.marketI);
           if (!r.ok) { G.Audio.error(); this.toast(r.reason, 'bad'); } else r.on ? G.Audio.assign() : G.Audio.unassign();
-        } else if (t.id === 'mk-auto') { m.auto = t.checked; G.Audio.tick(); }
+        } else if (t.classList.contains('mk-auto')) { m.auto = !m.auto; G.Audio.tick(); }
         this.renderMarket();
       });
     },

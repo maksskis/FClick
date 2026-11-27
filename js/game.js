@@ -12,6 +12,8 @@
 
   const RES_SKILL = { wood: 'lumber', stone: 'quarry', gold: 'prospector', food: 'fishing' };
   const RES_UP = { wood: 'axes', stone: 'picks', gold: 'sieve', food: 'nets' };
+  // скидка округляется вниз — иначе на дешёвых вещах (10 → 9,2 → 10) её не видно
+  const discount = (v, k) => (k < 1 ? Math.max(1, Math.floor(v * k)) : Math.ceil(v));
 
   const Game = (G.Game = {
     w: null, // мир (генерируется из seed)
@@ -49,13 +51,13 @@
       if (type === 'road') return Object.assign({}, c);
       const k = 1 - 0.08 * this.skill('carpenter');
       const out = {};
-      for (const r in c) out[r] = Math.max(1, Math.ceil(c[r] * k));
+      for (const r in c) out[r] = discount(c[r], k);
       return out;
     },
     callCost() {
       const k = 1 - 0.08 * this.skill('settle');
       const n = this.s.pop + this.s.queue.length;
-      return Math.ceil(B.callBase * Math.pow(B.callGrowth, Math.max(0, n - B.startPop)) * k);
+      return discount(B.callBase * Math.pow(B.callGrowth, Math.max(0, n - B.startPop)), k);
     },
     pickCost() { return Math.ceil(B.pickBase * Math.pow(B.pickGrowth, this.s.pick)); },
     get idle() { return this.s.pop - this.workers; },
@@ -570,7 +572,7 @@
       const next = G.HALL[this.s.hallLvl];
       if (!next) return null;
       const k = 1 - 0.08 * this.skill('carpenter'), out = {};
-      for (const r in next.cost) out[r] = Math.max(1, Math.ceil(next.cost[r] * k));
+      for (const r in next.cost) out[r] = discount(next.cost[r], k);
       return out;
     },
     unlocksAt(lvl) { return G.BUILD_ORDER.filter((t) => G.BUILDINGS[t].lvl === lvl); },
@@ -820,6 +822,36 @@
       if (!this.skill('start')) return 'hidden';
       for (const n of G.SKILL_NEIGHBORS[id]) if (this.skill(n) > 0) return 'available';
       return 'locked';
+    },
+
+    // текущий итог навыка в понятных числах
+    skillNow(id) {
+      const l = this.skill(id), pct = (v) => Math.round(v * 100) + '%';
+      switch (id) {
+        case 'start': return '+1 к силе клика';
+        case 'click': return `сила клика ${this.clickPower()}`;
+        case 'crit': return `шанс крита ${pct(this.critChance())}`;
+        case 'temper': return `крит ×${this.critMult()}`;
+        case 'tireless': return `автоклик ${this.autoRate()} в секунду`;
+        case 'prod': return `+${10 * l}% ко всей добыче`;
+        case 'lumber': return `+${25 * l}% к добыче дерева`;
+        case 'quarry': return `+${25 * l}% к добыче камня`;
+        case 'prospector': return `+${25 * l}% к добыче золота`;
+        case 'fishing': return `+${25 * l}% к добыче еды`;
+        case 'masters': return `мастерские быстрее на ${20 * l}%`;
+        case 'settle': return `житель дешевле на ${8 * l}% (сейчас ${this.callCost()} еды)`;
+        case 'spacious': return `дом — ${this.capOf('house')} мест, усадьба — ${this.capOf('manor')}`;
+        case 'carpenter': return `постройки дешевле на ${8 * l}% (дом: ${Object.entries(this.costOf('house')).map(([r, v]) => v + ' ' + G.RES[r].name.toLowerCase()).join(', ')})`;
+        case 'roads': return `у дорог добыча +${pct(this.roadBonus())}`;
+        case 'pioneers': return `+${l} к жителям и местам на старте`;
+        case 'explore': return `разведка дешевле на ${8 * l}%`;
+        case 'stock': return `стартовые ресурсы ×${1 + l}`;
+        case 'wind': return `+${l} открытых областей на старте`;
+        case 'sight': return 'ресурсы видны сквозь туман';
+        case 'legacy': return `+${10 * l}% очков престижа`;
+        case 'boats': return `житель плывёт ${Math.round(this.arrivalTime())} с`;
+        default: return '';
+      }
     },
 
     // престиж тратится только когда остров колонизирован (или уже в путешествии)
