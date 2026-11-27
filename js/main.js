@@ -12,7 +12,7 @@
       R.setWorld();
       const w = G.Game.w;
       R.cam.zoom = window.innerWidth >= 1100 ? 4 : 3;
-      R.centerOnTile(w.hallX, w.hallY + 1);
+      R.centerOnHall();
       G.UI.hideTip();
     });
     G.on('reveal', ({ rid, silent, auto }) => {
@@ -42,7 +42,7 @@
     G.on('hallUp', (lvl) => {
       const g = G.Game, w = g.w, un = g.unlocksAt(lvl).map((t) => G.BUILDINGS[t].name.toLowerCase());
       G.Audio.reveal();
-      puff(w.hallX, w.hallY);
+      for (const t of w.hallTiles) puff(t % w.W, (t / w.W) | 0);
       G.UI.toast(`Главное здание: ${g.hallName()} ${G.roman(lvl)}${un.length ? '. Открыто: ' + un.join(', ') : ''}`);
     });
     const WIN = [
@@ -389,7 +389,7 @@
 
     document.getElementById('btn-zoom-in').onclick = () => R.zoomAt(R.cssW / 2, R.cssH / 2, 1.25);
     document.getElementById('btn-zoom-out').onclick = () => R.zoomAt(R.cssW / 2, R.cssH / 2, 1 / 1.25);
-    document.getElementById('btn-home').onclick = () => { const w = G.Game.w; R.centerOnTile(w.hallX, w.hallY); };
+    document.getElementById('btn-home').onclick = () => R.centerOnHall();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

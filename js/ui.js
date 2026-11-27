@@ -383,14 +383,19 @@
       if (G.R.tool !== 'hand') return '';
       const head = `<div class="region">${reg.name}</div>`;
       const k = w.nodeAt[i];
-      const b = g.bldAt.get(i);
+      const b = g.bldAtTile(i);
       if (k >= 0 && g.caveGone(k)) {
         return head + `<h4>${icon('node_ruins', 'big')} Развалины</h4><p>Здесь были катакомбы. Своды рухнули, ходов больше нет.</p>`;
       }
       if (k >= 0 && w.nodes[k].type === 'cave') {
         const def = G.NODES.cave, e = g.expeditionAt(k);
-        return head + `<h4>${icon('node_cave', 'big')} ${def.name}</h4><p>${def.desc}</p>
-          <div class="row">Ярусов пройдено: <b>${g.caveDepth(k)} из ${g.caveMax(k)}</b></div>
+        const max = g.caveMax(k), d = g.caveDepth(k);
+        const word = max === 1 ? 'ярус' : max < 5 ? 'яруса' : 'ярусов';
+        const pips = Array.from({ length: max }, (_, j) => `<i class="${j < d ? 'done' : ''}"></i>`).join('');
+        return head + `<h4>${icon('node_cave', 'big')} ${def.name}</h4>
+          <div class="row depth">Максимум <b>${max} ${word}</b> <span class="pips">${pips}</span></div>
+          <div class="row">Пройдено ${d} из ${max}. После ${max}-го яруса своды рухнут.</div>
+          <p>${def.desc}</p>
           <div class="row">Опасность: <b>неизвестна</b> — каждый спуск как повезёт</div>
           <div class="row">Поход: ${g.caveTime(k)} с. Чем глубже, тем богаче добыча.</div>
           <div class="hint">${e ? `Житель внутри: ещё ${Math.ceil(e.t)} с` : g.idle > 0 ? 'Клик — отправить жителя' : 'Нет свободных жителей'}</div>`;

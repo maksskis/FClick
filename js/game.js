@@ -3,7 +3,7 @@
   const G = (window.G = window.G || {});
   const B = G.BAL;
   const SAVE_KEY = 'fclick_save_v1';
-  const SAVE_V = 2; // v2: мелкие области и редкие ресурсы — старый остров не совместим
+  const SAVE_V = 3; // v3: главное здание 2×2 — остров из старой версии не совместим (престиж сохраняется)
 
   // --- простая шина событий
   const handlers = {};
@@ -15,7 +15,7 @@
   const Game = (G.Game = {
     w: null, // мир (генерируется из seed)
     s: null, // сохраняемое состояние
-    roads: null, roadConn: null, bldAt: new Map(), nodeW: null,
+    roads: null, roadConn: null, bldAt: new Map(), nodeW: null, hallSet: new Set(),
     cap: 0, workers: 0, towers: 0, obelisks: 0,
     rates: {}, acc: {}, accT: 0, fed: 0, fedNow: false, hungry: false,
     flows: {}, flowAcc: {}, // разбивка доходов и расходов по источникам
@@ -68,6 +68,9 @@
       for (const n of this.w.regions[rid].neighbors) if (this.s.revealed[n]) return true;
       return false;
     },
+    isHallTile(i) { return this.hallSet.has(i); },
+    isBldTile(i) { return this.bldAt.has(i) || this.hallSet.has(i); },
+    bldAtTile(i) { return this.hallSet.has(i) ? this.bldAt.get(this.w.hall) : this.bldAt.get(i); },
     isRevealedTile(i) { const r = this.w.region[i]; return r >= 0 && !!this.s.revealed[r]; },
     prestigeGain() {
       const mult = 1 + 0.1 * this.skill('legacy') + G.BUILDINGS.obelisk.prestige * this.obelisks;
@@ -121,6 +124,7 @@
       for (const r in B.startRes) s.res[r] = B.startRes[r] * stock;
       s.pop = B.startPop + this.skill('pioneers');
       s.revealed = w.regions.map((r) => r.id === w.startRegion);
+      for (const t of w.hallTiles) s.revealed[w.region[t]] = true;
       s.progress = w.regions.map(() => 0);
       s.bld = [[w.hall, 'hall', 0]];
       s.roads = [];
@@ -151,8 +155,9 @@
       const s = this.s, w = this.w, N = w.W * w.H;
       this.rates = {}; this.acc = {}; this.accT = 0; this.fed = 0; this.fedNow = false; this.hungry = false;
       this.flows = {}; this.flowAcc = {};
+      this.hallSet = new Set(w.hallTiles);
       this.roads = new Uint8Array(N);
-      for (const i of s.roads) this.roads[i] = 1;
+      for (const i of s.roads) if (!this.hallSet.has(i)) this.roads[i] = 1;
       this.bldAt = new Map();
       for (const [i, t, wk] of s.bld) this.bldAt.set(i, { t, w: wk ? 1 : 0, stalled: false });
       this.nodeW = Uint8Array.from(w.nodes.map((n, k) => (n.type !== 'cave' && s.nodeW[k]) ? 1 : 0));
@@ -220,12 +225,14 @@
       const N = w.W * w.H;
       this.roadConn = new Uint8Array(N);
       const q = [];
-      const hx = w.hallX, hy = w.hallY;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const x = hx + dx, y = hy + dy;
-        if (x < 0 || y < 0 || x >= w.W || y >= w.H) continue;
-        const j = y * w.W + x;
-        if (this.roads[j]) { this.roadConn[j] = 1; q.push(j); }
+      for (const h of w.hallTiles) {
+        const hx = h % w.W, hy = (h / w.W) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const x = hx + dx, y = hy + dy;
+          if (x < 0 || y < 0 || x >= w.W || y >= w.H) continue;
+          const j = y * w.W + x;
+          if (this.roads[j] && !this.roadConn[j]) { this.roadConn[j] = 1; q.push(j); }
+        }
       }
       for (let k = 0; k < q.length; k++) {
         const c = q[k], cx = c % w.W, cy = (c / w.W) | 0;
@@ -257,7 +264,7 @@
         const nx = x + dx, ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= w.W || ny >= w.H) continue;
         const j = ny * w.W + nx;
-        if (this.roadConn[j] || j === w.hall) return true;
+        if (this.roadConn[j] || this.hallSet.has(j)) return true;
       }
       return false;
     },
@@ -606,7 +613,7 @@
       const terr = G.TERRAIN[w.tiles[i]];
       if (!terr.build) return { ok: false, reason: 'Здесь нельзя строить: ' + terr.name.toLowerCase() };
       if (w.nodeAt[i] >= 0) return { ok: false, reason: this.caveGone(w.nodeAt[i]) ? 'Здесь развалины' : 'Здесь ресурс' };
-      if (this.bldAt.has(i)) return { ok: false, reason: 'Место занято' };
+      if (this.isBldTile(i)) return { ok: false, reason: 'Место занято' };
       if (this.roads[i]) return { ok: false, reason: type === 'road' ? 'Здесь уже дорога' : 'Здесь дорога — сначала снесите её' };
       if (G.BUILDINGS[type].water && !this.nearWater(i)) return { ok: false, reason: 'Нужно ставить у воды' };
       const need = G.BUILDINGS[type].lvl || 1;
@@ -635,9 +642,9 @@
     // ---------- дороги: от точки до точки по кратчайшему пути
     roadPassable(i) {
       const w = this.w;
-      return this.isRevealedTile(i) && !!w.land[i] && w.nodeAt[i] < 0 && !this.bldAt.has(i);
+      return this.isRevealedTile(i) && !!w.land[i] && w.nodeAt[i] < 0 && !this.isBldTile(i);
     },
-    roadEndOk(i) { return this.roadPassable(i) || (this.bldAt.has(i) && this.isRevealedTile(i)); },
+    roadEndOk(i) { return this.roadPassable(i) || (this.isBldTile(i) && this.isRevealedTile(i)); },
     roadCost(n) {
       const c = this.costOf('road'), out = {};
       for (const r in c) out[r] = c[r] * n;
@@ -649,28 +656,30 @@
     findRoad(a, b) {
       const w = this.w, W = w.W, H = w.H, N = W * H;
       if (!this.roadEndOk(a) || !this.roadEndOk(b)) return null;
-      const finish = (route) => ({ route, pave: route.filter((i) => !this.roads[i] && !this.bldAt.has(i)) });
-      if (a === b) return this.roadPassable(a) ? finish([a]) : null;
+      const finish = (route) => ({ route, pave: route.filter((i) => !this.roads[i] && !this.isBldTile(i)) });
+      // главное здание — одно целое: путь может выйти из любой его клетки и прийти в любую
+      const srcs = this.hallSet.has(a) ? [...this.hallSet] : [a];
+      const dst = this.hallSet.has(b) ? this.hallSet : new Set([b]);
+      if (dst.has(a)) return this.roadPassable(a) ? finish([a]) : null;
       const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
       const dist = new Float64Array(N * 5).fill(Infinity);
       const prev = new Int32Array(N * 5).fill(-1);
       const heap = new G.Heap();
-      const s0 = a * 5 + 4;
-      dist[s0] = 0;
-      heap.push(0, s0);
+      for (const src of srcs) { dist[src * 5 + 4] = 0; heap.push(0, src * 5 + 4); }
+      const isSrc = new Set(srcs);
       let end = -1;
       while (heap.size) {
         const st = heap.pop(), d = heap.lastKey;
         if (d > dist[st]) continue;
         const i = (st / 5) | 0, dir = st % 5;
-        if (i === b) { end = st; break; }
-        if (i !== a && !this.roadPassable(i)) continue;
+        if (dst.has(i)) { end = st; break; }
+        if (!isSrc.has(i) && !this.roadPassable(i)) continue;
         const x = i % W, y = (i / W) | 0;
         for (let nd = 0; nd < 4; nd++) {
           const nx = x + DIRS[nd][0], ny = y + DIRS[nd][1];
           if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
           const j = ny * W + nx;
-          if (j !== b && !this.roadPassable(j)) continue;
+          if (!dst.has(j) && !this.roadPassable(j)) continue;
           let step = this.roads[j] ? 0.9 : 1;
           if (dir !== 4 && dir !== nd) step += 0.05;
           const ns = j * 5 + nd;
@@ -704,9 +713,9 @@
         G.emit('tile', i);
         return { ok: true };
       }
-      const b = this.bldAt.get(i);
+      const b = this.bldAtTile(i);
       if (!b) return { ok: false, reason: 'Здесь нечего сносить' };
-      if (b.t === 'hall') return { ok: false, reason: 'Ратушу снести нельзя' };
+      if (b.t === 'hall') return { ok: false, reason: 'Главное здание снести нельзя' };
       const cap = b.on ? this.capOf(b.t) : 0;
       if (cap && this.cap - cap < this.s.pop) return { ok: false, reason: 'Здесь живут жители — им некуда уйти' };
       if (b.w) this.releasePerson({ kind: 'bld', i });
@@ -779,7 +788,7 @@
 
     homePos() {
       const w = this.w, T = G.TILE;
-      return { x: w.hallX * T + 8, y: w.hallY * T + 12 };
+      return { x: (w.hallX + 1) * T, y: (w.hallY + 2) * T + 4 };
     },
 
     makePerson(job) {
@@ -871,7 +880,9 @@
         const x = hx + Math.floor(Math.random() * 7) - 3, y = hy + Math.floor(Math.random() * 5) - 2;
         if (x < 0 || y < 0 || x >= w.W || y >= w.H) continue;
         const i = y * w.W + x;
-        if (!w.land[i] || !this.isRevealedTile(i) || w.tiles[i] === G.T.MOUNTAIN) continue;
+        if (!w.land[i] || !this.isRevealedTile(i) || this.isBldTile(i)) continue;
+        // клетки прямо над главным зданием визуально «на крыше» — туда не встаём
+        if (y === w.hallY - 1 && x >= w.hallX && x <= w.hallX + 1) continue;
         return { x: x * T + 3 + Math.random() * 10, y: y * T + 6 + Math.random() * 4 };
       }
       return this.homePos();

@@ -112,101 +112,10 @@
   ];
 
   // ---------- постройки (белые и серые)
-  S.hall3 = [
-    '..........d.....',
-    '..........dwwwk.',
-    '..........dwwwk.',
-    '..........dkkk..',
-    '...kkkkkkkdkk...',
-    '..kWgggggggggk..',
-    '.kWggggggggggDk.',
-    'kWgggggggggggDDk',
-    'kkkkkkkkkkkkkkkk',
-    '.kwwwwwwwwwwwwk.',
-    '.kwkkwwwwwwkkwk.',
-    '.kwkkwwkkkwkkwk.',
-    '.kwwwwwkDkwwwwk.',
-    '.kWWWWWkDkWWWWk.',
-    '.kkkkkkkkkkkkkk.',
-    '................',
-  ];
 
-  // уровни главного здания: I палатка, II хижина, III дом старосты, IV ратуша, V цитадель
-  S.hall1 = [
-    '................',
-    '................',
-    '................',
-    '.......dd.......',
-    '.......kk.......',
-    '......kwWk......',
-    '.....kwwWWk.....',
-    '....kwwwWWWk....',
-    '...kwwwwWWWWk...',
-    '..kwwwwkkWWWWk..',
-    '.kwwwwkkkkWWWWk.',
-    'kwwwwkkkkkkWWWWk',
-    'kkkkkkkkkkkkkkkk',
-    '................',
-    '................',
-    '................',
-  ];
 
-  S.hall2 = [
-    '................',
-    '................',
-    '................',
-    '................',
-    '......kkkk......',
-    '.....kggggk.....',
-    '....kggggggk....',
-    '...kggggggggk...',
-    '..kkkkkkkkkkkk..',
-    '...kWgWWgWWgk...',
-    '...kWgkkgWWgk...',
-    '...kWgkkgWdgk...',
-    '...kWgWWgWdgk...',
-    '...kkkkkkkkkk...',
-    '................',
-    '................',
-  ];
 
-  S.hall4 = [
-    '.......d........',
-    '.......dww......',
-    '......kkkk......',
-    '.....kwwwWk.....',
-    '.....kwkkWk.....',
-    '..kkkkwkkWkkkk..',
-    '.kggggwwwWggggk.',
-    'kggggkkkkkkggggk',
-    'kkkkkkkkkkkkkkkk',
-    '.kwwwwwwwwwwwwk.',
-    '.kwkkwkkkkwkkwk.',
-    '.kwkkwkDDkwkkwk.',
-    '.kwwwwkDDkwwwwk.',
-    '.kWWWWkDDkWWWWk.',
-    '.kkkkkkkkkkkkkk.',
-    '................',
-  ];
 
-  S.hall5 = [
-    '................',
-    '.......d........',
-    '.......dww......',
-    '.k.k.k.d.k.k.k..',
-    '.kkkkkkkkkkkkk..',
-    '.kwwwwwwwwwwWk..',
-    '.kwkkwwwwwkkWk..',
-    '.kwkkwwwwwkkWk..',
-    '.kwwwwkkkwwwWk..',
-    'kkkkkkkkkkkkkkk.',
-    'kwWwWwkDkwWwWWk.',
-    'kwWwWwkDkwWwWWk.',
-    'kwwwwwkDkwwwwWk.',
-    'kWWWWWkDkWWWWWk.',
-    'kkkkkkkkkkkkkkk.',
-    '................',
-  ];
 
   S.node_cave = [
     '................',
@@ -728,8 +637,76 @@
   G.SPR = {};
   G.ICON_URL = {};
 
+  // Главное здание 32×32 (квадрат 2×2 клетки), рисуется из простых фигур — по уровню
+  function makeHall(lvl) {
+    const c = makeCanvas(32, 32), ctx = c.getContext('2d');
+    const R = (x, y, w, h, col) => { ctx.fillStyle = PAL[col] || col; ctx.fillRect(x, y, w, h); };
+    const box = (x, y, w, h, fill) => { R(x, y, w, h, 'k'); R(x + 1, y + 1, w - 2, h - 2, fill); };
+    // двускатная крыша: вершина (cx, top), основание на строке base шириной 2·half+3
+    const roof = (cx, top, base, half, fill, shade) => {
+      for (let y = top; y <= base; y++) {
+        const h = Math.round(((y - top) / (base - top)) * half);
+        R(cx - h - 1, y, 2 * h + 3, 1, 'k');
+        if (y < base) { R(cx - h, y, h + 1, 1, fill); if (h > 0) R(cx + 1, y, h, 1, shade); }
+      }
+    };
+    // вальмовая крыша: трапеция от (xl..xr) на base до сужения на top
+    const hip = (xl, xr, top, base, fill, shade) => {
+      for (let y = top; y <= base; y++) {
+        const ins = base - y, l = xl + ins, r = xr - ins, mid = (l + r) >> 1;
+        R(l, y, r - l + 1, 1, 'k');
+        if (y > top && y < base) { R(l + 1, y, mid - l, 1, fill); R(mid + 1, y, r - mid - 1, 1, shade); }
+      }
+    };
+    const win = (x, y, w, h) => { R(x - 1, y - 1, w + 2, h + 2, 'k'); R(x, y, w, h, 'D'); R(x, y, w, 1, 'd'); };
+    const door = (x, y, w, h) => { R(x - 1, y - 1, w + 2, h + 1, 'k'); R(x, y, w, h, 'D'); R(x + w - 1, y, 1, h, 'k'); };
+    const flag = (x, y) => { R(x, y, 1, 8, 'd'); R(x + 1, y, 6, 3, 'w'); R(x + 1, y + 3, 4, 1, 'W'); R(x + 7, y, 1, 3, 'k'); };
+    if (lvl === 1) { // палатка
+      R(15, 1, 1, 6, 'd'); R(16, 1, 4, 2, 'w');
+      roof(15, 6, 28, 14, 'w', 'W');
+      R(15, 8, 1, 9, 'g');
+      for (let y = 17; y < 28; y++) { const h = Math.round(((y - 17) / 10) * 5); R(15 - h, y, 2 * h + 1, 1, 'k'); }
+      R(1, 28, 2, 1, 'd'); R(29, 28, 2, 1, 'd');
+    } else if (lvl === 2) { // хижина
+      box(22, 6, 4, 8, 'd');
+      roof(15, 4, 16, 14, 'g', 'd');
+      box(3, 16, 25, 13, 'W');
+      for (let x = 6; x < 27; x += 3) R(x, 17, 1, 11, 'g');
+      win(7, 20, 3, 3); win(21, 20, 3, 3);
+      door(13, 21, 5, 7);
+    } else if (lvl === 3) { // дом старосты
+      box(6, 4, 4, 8, 'd');
+      hip(1, 30, 5, 15, 'g', 'd');
+      box(2, 15, 28, 14, 'w');
+      win(5, 19, 3, 4); win(10, 19, 3, 4); win(20, 19, 3, 4); win(25, 19, 3, 4);
+      door(14, 20, 4, 8);
+      flag(15, 0);
+    } else if (lvl === 4) { // ратуша с часовой башней
+      hip(0, 31, 11, 17, 'g', 'd');
+      box(1, 17, 30, 12, 'w');
+      box(10, 5, 12, 14, 'W');
+      roof(15, 0, 5, 6, 'g', 'd');
+      R(13, 8, 6, 6, 'k'); R(14, 9, 4, 4, 'w'); R(15, 10, 1, 2, 'k'); R(16, 11, 1, 1, 'k');
+      win(4, 20, 3, 4); win(8, 20, 2, 4); win(22, 20, 2, 4); win(25, 20, 3, 4);
+      door(13, 20, 6, 8);
+      R(12, 19, 1, 9, 'W'); R(19, 19, 1, 9, 'W');
+    } else { // цитадель
+      box(8, 12, 16, 17, 'W');
+      for (const x of [8, 12, 16, 20]) box(x, 9, 4, 4, 'W');
+      box(0, 7, 10, 22, 'w'); box(22, 7, 10, 22, 'w');
+      for (const x of [0, 3, 6]) box(x, 4, 4, 4, 'w');
+      for (const x of [22, 25, 28]) box(x, 4, 4, 4, 'w');
+      R(4, 12, 2, 4, 'k'); R(4, 20, 2, 4, 'k'); R(26, 12, 2, 4, 'k'); R(26, 20, 2, 4, 'k');
+      win(15, 14, 2, 3);
+      R(12, 19, 8, 10, 'k'); R(13, 21, 6, 8, 'D'); R(13, 20, 6, 1, 'k'); R(12, 19, 1, 1, 'W'); R(19, 19, 1, 1, 'W');
+      flag(15, 1);
+    }
+    return c;
+  }
+
   G.initSprites = function () {
     for (const k in S) G.SPR[k] = fromRows(S[k], k.startsWith('ic_') ? 8 : k.startsWith('mk_') ? 7 : 16);
+    for (let l = 1; l <= 5; l++) G.SPR['hall' + l] = makeHall(l);
     for (const k in G.SPR) {
       if (k.startsWith('ic_') || k.startsWith('tool_') || G.BUILDINGS[k] || k.startsWith('node_') || k.startsWith('hall')) {
         G.ICON_URL[k] = G.SPR[k].toDataURL();

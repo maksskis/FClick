@@ -143,16 +143,31 @@
       const g = G.Game, w = g.w;
       const ctx = this.worldC.getContext('2d');
       const x = i % w.W, y = (i / w.W) | 0;
+      const set = new Set();
       for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + dx, ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= w.W || ny >= w.H) continue;
-        const j = ny * w.W + nx;
-        ctx.clearRect(nx * TS, ny * TS, TS, TS);
-        ctx.drawImage(this.staticC, nx * TS, ny * TS, TS, TS, nx * TS, ny * TS, TS, TS);
+        set.add(ny * w.W + nx);
+      }
+      // главное здание 2×2 перерисовываем целиком, иначе в нём останется «дыра»
+      let hall = false;
+      for (const j of set) if (g.isHallTile(j)) hall = true;
+      if (hall) for (const t of w.hallTiles) set.add(t);
+      for (const j of set) {
+        const jx = (j % w.W) * TS, jy = ((j / w.W) | 0) * TS;
+        ctx.clearRect(jx, jy, TS, TS);
+        ctx.drawImage(this.staticC, jx, jy, TS, TS, jx, jy, TS, TS);
         if (g.roads[j]) this.drawRoad(ctx, j);
         const b = g.bldAt.get(j);
-        if (b) this.drawBuilding(ctx, j, b);
+        if (b && b.t !== 'hall') this.drawBuilding(ctx, j, b);
       }
+      if (hall) this.drawBuilding(ctx, w.hall, g.bldAt.get(w.hall));
+    },
+
+    centerOnHall() {
+      const w = G.Game.w;
+      this.cam.x = (w.hallX + 1) * TS; this.cam.y = (w.hallY + 1) * TS;
+      this.clampCam();
     },
 
     drawRoad(ctx, i) {
@@ -160,7 +175,7 @@
       const link = (nx, ny) => {
         if (nx < 0 || ny < 0 || nx >= w.W || ny >= w.H) return false;
         const j = ny * w.W + nx;
-        return g.roads[j] || g.bldAt.has(j);
+        return g.roads[j] || g.isBldTile(j);
       };
       const L = link(x - 1, y), Rr = link(x + 1, y), U = link(x, y - 1), D = link(x, y + 1);
       const inside = (px, py) => {
@@ -520,6 +535,10 @@
         }
         return;
       }
+      if (g.isHallTile(i)) {
+        this.outline(ctx, w.hallX, w.hallY, tool === 'demolish' ? 'rgba(238,90,82,0.35)' : 'rgba(242,240,234,0.6)', 2);
+        return;
+      }
       if (tool === 'hand') {
         const k = w.nodeAt[i], b = g.bldAt.get(i);
         if (k >= 0 || (b && G.BUILDINGS[b.t].worker)) this.outline(ctx, x, y, '#f2f0ea');
@@ -560,12 +579,14 @@
             ctx.fillStyle = '#8a8883';
             ctx.fillRect(x * TS + 3, y * TS + 3, 10, 10);
             ctx.globalAlpha = 1;
-          } else this.outline(ctx, x, y, 'rgba(242,240,234,0.45)');
+          } else if (g.isHallTile(i)) this.outline(ctx, w.hallX, w.hallY, 'rgba(242,240,234,0.45)', 2);
+          else this.outline(ctx, x, y, 'rgba(242,240,234,0.45)');
         }
       }
       if (this.roadStart >= 0) {
-        const x = this.roadStart % w.W, y = (this.roadStart / w.W) | 0;
-        this.outline(ctx, x, y, Math.sin(this.time * 8) > 0 ? '#f2f0ea' : '#9a9893');
+        const blink = Math.sin(this.time * 8) > 0 ? '#f2f0ea' : '#9a9893';
+        if (g.isHallTile(this.roadStart)) this.outline(ctx, w.hallX, w.hallY, blink, 2);
+        else this.outline(ctx, this.roadStart % w.W, (this.roadStart / w.W) | 0, blink);
       }
       if (this.roadPending || !h || h.x < 0 || h.y < 0 || h.x >= w.W || h.y >= w.H) return;
       const i = h.y * w.W + h.x;
@@ -586,15 +607,15 @@
       this.label = { x: h.x, y: h.y, parts: n ? [{ text: n + ' кл.' }].concat(this.costParts(g.roadCost(n))) : [{ text: 'Дорога уже есть' }] };
     },
 
-    outline(ctx, x, y, col) {
+    outline(ctx, x, y, col, size) {
       ctx.fillStyle = col;
-      const X = x * TS, Y = y * TS;
+      const X = x * TS, Y = y * TS, S = (size || 1) * TS;
       // уголки в пиксельном стиле
-      const L = 4;
+      const L = 4 * (size || 1);
       ctx.fillRect(X, Y, L, 1); ctx.fillRect(X, Y, 1, L);
-      ctx.fillRect(X + TS - L, Y, L, 1); ctx.fillRect(X + TS - 1, Y, 1, L);
-      ctx.fillRect(X, Y + TS - 1, L, 1); ctx.fillRect(X, Y + TS - L, 1, L);
-      ctx.fillRect(X + TS - L, Y + TS - 1, L, 1); ctx.fillRect(X + TS - 1, Y + TS - L, 1, L);
+      ctx.fillRect(X + S - L, Y, L, 1); ctx.fillRect(X + S - 1, Y, 1, L);
+      ctx.fillRect(X, Y + S - 1, L, 1); ctx.fillRect(X, Y + S - L, 1, L);
+      ctx.fillRect(X + S - L, Y + S - 1, L, 1); ctx.fillRect(X + S - 1, Y + S - L, 1, L);
     },
 
     // метки «?» и прогресс разведки — в экранных координатах

@@ -241,31 +241,48 @@
       const d = dx * dx + dy * dy - r.land * 0.3;
       if (d < sd) { sd = d; startRegion = r.id; }
     }
+    // главное здание занимает квадрат 2×2: ищем блок суши в стартовой области
     let hall = -1, hb = -Infinity;
-    {
-      const r = regions[startRegion];
-      for (const i of r.tiles) {
-        if (!land[i]) continue;
-        const x = i % W, y = (i / W) | 0;
-        let score = 0;
-        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-          if (!inb(x + dx, y + dy)) continue;
-          const j = idx(x + dx, y + dy);
-          if (land[j] && region[j] === startRegion) score += 1;
-        }
-        const ddx = x - r.cx, ddy = y - r.cy;
-        score -= Math.sqrt(ddx * ddx + ddy * ddy) * 0.8;
-        if (score > hb) { hb = score; hall = i; }
+    const scoreBlock = (i, strict) => {
+      const x = i % W, y = (i / W) | 0;
+      if (x + 1 >= W || y + 1 >= H) return -Infinity;
+      const block = [i, i + 1, i + W, i + W + 1];
+      if (!block.every((j) => land[j])) return -Infinity;
+      const inStart = block.filter((j) => region[j] === startRegion).length;
+      if (strict && inStart < 4) return -Infinity;
+      let score = inStart * 10;
+      for (let dy = -2; dy <= 3; dy++) for (let dx = -2; dx <= 3; dx++) {
+        if (!inb(x + dx, y + dy)) continue;
+        const j = idx(x + dx, y + dy);
+        if (land[j] && region[j] === startRegion) score += 1;
       }
+      const r = regions[startRegion];
+      score -= Math.hypot(x + 0.5 - r.cx, y + 0.5 - r.cy) * 0.8;
+      return score;
+    };
+    for (const strict of [true, false]) {
+      for (const i of strict ? regions[startRegion].tiles : landTiles) {
+        const sc = scoreBlock(i, strict);
+        if (sc > hb) { hb = sc; hall = i; }
+      }
+      if (hall >= 0) break;
     }
+    const hallTiles = [hall, hall + 1, hall + W, hall + W + 1];
 
     // --- ресурсные точки: редкие, разнесённые друг от друга
     const nodeAt = new Int16Array(N).fill(-1);
     const nodes = [];
     const hx = hall % W, hy = (hall / W) | 0;
     const cheb = (i, x, y) => Math.max(Math.abs((i % W) - x), Math.abs(((i / W) | 0) - y));
+    // расстояние до квадрата главного здания (соседняя клетка — 1)
+    const chebH = (i) => {
+      const x = i % W, y = (i / W) | 0;
+      const dx = x < hx ? hx - x : x > hx + 1 ? x - hx - 1 : 0;
+      const dy = y < hy ? hy - y : y > hy + 1 ? y - hy - 1 : 0;
+      return Math.max(dx, dy);
+    };
     function addNode(i, type) {
-      if (nodeAt[i] >= 0 || i === hall) return false;
+      if (nodeAt[i] >= 0 || hallTiles.includes(i)) return false;
       nodeAt[i] = nodes.length;
       nodes.push({ i, x: i % W, y: (i / W) | 0, type, region: region[i] });
       return true;
@@ -292,21 +309,23 @@
       let placed = 0;
       for (const i of shuffle(cands.slice())) {
         if (placed >= n) break;
-        if (i === hall || region[i] < 0 || !farFromNodes(i, spacing)) continue;
+        if (hallTiles.includes(i) || region[i] < 0 || !farFromNodes(i, spacing)) continue;
         if (addNode(i, type)) placed++;
       }
       return placed;
     }
     // сначала по 1 роще, ягоднику и глыбе рядом с ратушей (2–4 клетки)
-    const startC = (rad) => regions[startRegion].tiles.filter((i) => land[i] && cheb(i, hx, hy) >= 2 && cheb(i, hx, hy) <= rad);
+    const startC = (rad, minD) => regions[startRegion].tiles.filter((i) => land[i] && chebH(i) >= minD && chebH(i) <= rad);
     for (const type of ['tree', 'berry', 'stone']) {
       let ok = false;
-      for (const rad of [3, 4, 6]) if ((ok = place(startC(rad), type, 1, 1))) break;
-      if (!ok) for (const rad of [4, 6, 9]) if (place(startC(rad), type, 1, 0)) break;
+      for (const rad of [3, 4, 6]) if ((ok = place(startC(rad, 2), type, 1, 1))) break;
+      if (!ok) for (const rad of [4, 6, 9]) if ((ok = place(startC(rad, 2), type, 1, 0))) break;
+      // тесная стартовая область — можно и вплотную к главному зданию
+      if (!ok) for (const rad of [3, 6, 9]) if (place(startC(rad, 1), type, 1, 0)) break;
     }
 
     // остальное — по всему острову, вдали от старта
-    const away = (i) => cheb(i, hx, hy) > 5;
+    const away = (i) => chebH(i) > 5;
     const allOf = (pred) => { const a = []; for (let i = 0; i < N; i++) if (region[i] >= 0 && away(i) && pred(i)) a.push(i); return a; };
     const want = {
       gold: 3 + (rnd() < 0.5 ? 1 : 0),
@@ -335,7 +354,7 @@
     // катакомбы: 2–3 входа в скалах, далеко от старта (последними — индексы прочих точек не меняются)
     {
       let left = 2 + (rnd() < 0.5 ? 1 : 0);
-      const far = (i) => cheb(i, hx, hy) > 7;
+      const far = (i) => chebH(i) > 7;
       for (const spacing of [5, 3, 1]) {
         for (const pred of [(i) => tiles[i] === T.MOUNTAIN || tiles[i] === T.HILL, (i) => land[i]]) {
           if (left <= 0) break;
@@ -360,7 +379,7 @@
 
     return {
       seed, W, H, tiles, land, elev, region, regions, nodes, nodeAt, regionNodes,
-      hall, hallX: hall % W, hallY: (hall / W) | 0, startRegion, distLand,
+      hall, hallTiles, hallX: hall % W, hallY: (hall / W) | 0, startRegion, distLand,
     };
   };
 })();
