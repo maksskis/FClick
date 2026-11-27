@@ -7,14 +7,15 @@
   G.MAP_H = 42;
 
   G.T = { DEEP: 0, SHALLOW: 1, SAND: 2, GRASS: 3, FOREST: 4, HILL: 5, MOUNTAIN: 6 };
+  // Местность нужна генератору для размещения ресурсов; на карте вся суша выглядит одинаково
   G.TERRAIN = [
-    { name: 'Глубокое море', water: true, build: false },
+    { name: 'Море', water: true, build: false },
     { name: 'Мелководье', water: true, build: false },
-    { name: 'Песчаный берег', build: true },
-    { name: 'Луг', build: true },
-    { name: 'Лес', build: true, note: 'Можно строить — деревья вырубят.' },
-    { name: 'Каменистые холмы', build: true },
-    { name: 'Горы', build: false },
+    { name: 'Земля', build: true },
+    { name: 'Земля', build: true },
+    { name: 'Земля', build: true },
+    { name: 'Земля', build: true },
+    { name: 'Земля', build: true },
   ];
 
   G.RES_ORDER = ['wood', 'stone', 'gold', 'food', 'planks', 'blocks', 'meals', 'ingots'];
@@ -81,10 +82,10 @@
     startPop: 2,
     callBase: 10,
     callGrowth: 1.13,
-    exploreBase: 4,
-    exploreLand: 0.26,
+    exploreBase: 3,
+    exploreLand: 0.3,
     exploreWater: 0.03,
-    exploreGrowth: 0.16,
+    exploreGrowth: 0.045,
     islandGrowth: 0.6, // каждый следующий остров: туман гуще
     roadBonus: 0.25,
     fedBonus: 0.5,

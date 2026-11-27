@@ -136,15 +136,17 @@
     let landCount = 0;
     for (let i = 0; i < N; i++) if (land[i]) landCount++;
 
-    // --- области: посев точек + многоисточниковая Дейкстра
-    const R = G.clamp(Math.round(landCount / 55), 12, 30);
+    // --- области: посев точек + многоисточниковая Дейкстра.
+    // Области покрывают сушу и прибрежную полосу (до 2 клеток от берега); открытое море — ничьё.
+    const inZone = (i) => land[i] || distLand[i] <= 2;
+    const R = G.clamp(Math.round(landCount / 20), 30, 100);
     let minD = Math.sqrt(landCount / R) * 0.95;
     let seeds = [];
     const landTiles = [];
-    for (let i = 0; i < N; i++) if (land[i] && tiles[i] !== T.MOUNTAIN) landTiles.push(i);
-    for (let attempt = 0; attempt < 6 && seeds.length < R; attempt++) {
+    for (let i = 0; i < N; i++) if (land[i]) landTiles.push(i);
+    for (let attempt = 0; attempt < 8 && seeds.length < R; attempt++) {
       seeds = [];
-      for (let t = 0; t < 4000 && seeds.length < R; t++) {
+      for (let t = 0; t < 6000 && seeds.length < R; t++) {
         const c = landTiles[Math.floor(rnd() * landTiles.length)];
         const cx = c % W, cy = (c / W) | 0;
         let ok = true;
@@ -154,16 +156,17 @@
         }
         if (ok) seeds.push(c);
       }
-      minD *= 0.88;
+      minD *= 0.9;
     }
 
+    const RM = 128; // упаковка (клетка, область) в одно число для кучи
     const region = new Int16Array(N).fill(-1);
     const dist = new Float32Array(N).fill(Infinity);
     const heap = new G.Heap();
-    seeds.forEach((s, r) => { dist[s] = 0; heap.push(0, s * 64 + r); });
+    seeds.forEach((s, r) => { dist[s] = 0; heap.push(0, s * RM + r); });
     while (heap.size) {
       const val = heap.pop(), d = heap.lastKey;
-      const c = Math.floor(val / 64), r = val % 64;
+      const c = Math.floor(val / RM), r = val % RM;
       if (region[c] >= 0) continue;
       region[c] = r;
       const cx = c % W, cy = (c / W) | 0;
@@ -171,10 +174,10 @@
         const x = cx + dx, y = cy + dy;
         if (!inb(x, y)) continue;
         const j = idx(x, y);
-        if (region[j] >= 0) continue;
-        const step = land[j] ? 1 + G.noise2(x / 3, y / 3, sR) * 1.6 : 2.6;
+        if (region[j] >= 0 || !inZone(j)) continue;
+        const step = land[j] ? 1 + G.noise2(x / 2.5, y / 2.5, sR) * 1.4 : 2.2;
         const nd = d + step;
-        if (nd < dist[j]) { dist[j] = nd; heap.push(nd, j * 64 + r); }
+        if (nd < dist[j]) { dist[j] = nd; heap.push(nd, j * RM + r); }
       }
     }
 
@@ -183,13 +186,14 @@
       cx: 0, cy: 0, counts: [0, 0, 0, 0, 0, 0, 0], name: '',
     }));
     for (let i = 0; i < N; i++) {
+      if (region[i] < 0) continue;
       const r = regions[region[i]];
       r.tiles.push(i);
       r.counts[tiles[i]]++;
       if (land[i]) { r.land++; r.cx += i % W; r.cy += (i / W) | 0; } else r.water++;
       const x = i % W, y = (i / W) | 0;
-      if (x + 1 < W && region[i + 1] !== region[i]) { r.neighbors.add(region[i + 1]); regions[region[i + 1]].neighbors.add(r.id); }
-      if (y + 1 < H && region[i + W] !== region[i]) { r.neighbors.add(region[i + W]); regions[region[i + W]].neighbors.add(r.id); }
+      if (x + 1 < W && region[i + 1] >= 0 && region[i + 1] !== region[i]) { r.neighbors.add(region[i + 1]); regions[region[i + 1]].neighbors.add(r.id); }
+      if (y + 1 < H && region[i + W] >= 0 && region[i + W] !== region[i]) { r.neighbors.add(region[i + W]); regions[region[i + W]].neighbors.add(r.id); }
     }
     for (const r of regions) {
       r.cx = r.land ? r.cx / r.land : r.seed % W;
@@ -210,13 +214,13 @@
     for (const r of regions) {
       const c = r.counts;
       let kind = 'grass';
-      if (c[T.MOUNTAIN] >= 4) kind = 'mountain';
-      else if (c[T.FOREST] > r.land * 0.35) kind = 'forest';
-      else if (c[T.HILL] > r.land * 0.3) kind = 'hill';
-      else if (c[T.SAND] > r.land * 0.3 || r.water > r.land * 1.5) kind = 'coast';
+      if (c[T.MOUNTAIN] >= 3) kind = 'mountain';
+      else if (c[T.FOREST] > r.land * 0.4) kind = 'forest';
+      else if (c[T.HILL] > r.land * 0.35) kind = 'hill';
+      else if (c[T.SAND] > r.land * 0.35 || r.water > r.land) kind = 'coast';
       const nouns = G.REGION_NOUNS[kind];
       let name = '';
-      for (let t = 0; t < 30; t++) {
+      for (let t = 0; t < 40; t++) {
         const [noun, g] = nouns[Math.floor(rnd() * nouns.length)];
         const adj = G.REGION_ADJ[Math.floor(rnd() * G.REGION_ADJ.length)];
         const a = adj[{ m: 0, f: 1, n: 2, p: 3 }[g]];
@@ -228,43 +232,38 @@
       r.kind = kind;
     }
 
-    // --- стартовая область и ратуша
+    // --- стартовая область (ближе к центру острова) и ратуша
     const cxm = W / 2, cym = H / 2;
     let startRegion = 0, sd = Infinity;
-    for (let pass = 0; pass < 2 && sd === Infinity; pass++) {
-      for (const r of regions) {
-        const open = r.counts[T.GRASS] + r.counts[T.SAND];
-        if (pass === 0 && (open < 18 || r.counts[T.MOUNTAIN] > 2)) continue;
-        if (pass === 1 && open < 8) continue;
-        const dx = r.cx - cxm, dy = r.cy - cym;
-        const d = dx * dx + dy * dy - open * 0.5;
-        if (d < sd) { sd = d; startRegion = r.id; }
-      }
+    for (const r of regions) {
+      if (r.land < 14) continue;
+      const dx = r.cx - cxm, dy = r.cy - cym;
+      const d = dx * dx + dy * dy - r.land * 0.3;
+      if (d < sd) { sd = d; startRegion = r.id; }
     }
-    const buildableAt = (i) => G.TERRAIN[tiles[i]].build;
     let hall = -1, hb = -Infinity;
     {
       const r = regions[startRegion];
       for (const i of r.tiles) {
-        if (tiles[i] !== T.GRASS && tiles[i] !== T.SAND) continue;
+        if (!land[i]) continue;
         const x = i % W, y = (i / W) | 0;
         let score = 0;
         for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
           if (!inb(x + dx, y + dy)) continue;
           const j = idx(x + dx, y + dy);
-          if (buildableAt(j) && region[j] === startRegion) score += 1;
+          if (land[j] && region[j] === startRegion) score += 1;
         }
         const ddx = x - r.cx, ddy = y - r.cy;
-        score -= Math.sqrt(ddx * ddx + ddy * ddy) * 0.6;
+        score -= Math.sqrt(ddx * ddx + ddy * ddy) * 0.8;
         if (score > hb) { hb = score; hall = i; }
       }
     }
 
-    // --- ресурсные точки
+    // --- ресурсные точки: редкие, разнесённые друг от друга
     const nodeAt = new Int16Array(N).fill(-1);
     const nodes = [];
     const hx = hall % W, hy = (hall / W) | 0;
-    const nearHall = (i, rad) => Math.max(Math.abs((i % W) - hx), Math.abs(((i / W) | 0) - hy)) <= rad;
+    const cheb = (i, x, y) => Math.max(Math.abs((i % W) - x), Math.abs(((i / W) | 0) - y));
     function addNode(i, type) {
       if (nodeAt[i] >= 0 || i === hall) return false;
       nodeAt[i] = nodes.length;
@@ -272,11 +271,7 @@
       return true;
     }
     function farFromNodes(i, d) {
-      const x = i % W, y = (i / W) | 0;
-      for (let dy = -d; dy <= d; dy++) for (let dx = -d; dx <= d; dx++) {
-        if (!inb(x + dx, y + dy)) continue;
-        if (nodeAt[idx(x + dx, y + dy)] >= 0) return false;
-      }
+      for (const n of nodes) if (cheb(i, n.x, n.y) <= d) return false;
       return true;
     }
     const adjacentTo = (i, t) => {
@@ -295,64 +290,47 @@
     }
     function place(cands, type, n, spacing) {
       let placed = 0;
-      for (const i of shuffle(cands)) {
+      for (const i of shuffle(cands.slice())) {
         if (placed >= n) break;
-        if (i === hall || nearHall(i, 0)) continue;
-        if (!farFromNodes(i, spacing)) continue;
+        if (i === hall || region[i] < 0 || !farFromNodes(i, spacing)) continue;
         if (addNode(i, type)) placed++;
       }
       return placed;
     }
-
-    for (const r of regions) {
-      const forest = [], hill = [], goldC = [], grass = [], fish = [];
-      for (const i of r.tiles) {
-        const t = tiles[i];
-        if (t === T.FOREST) forest.push(i);
-        else if (t === T.HILL) { hill.push(i); if (adjacentTo(i, T.MOUNTAIN)) goldC.push(i); }
-        else if (t === T.GRASS) grass.push(i);
-        else if (t === T.SHALLOW && adjacentLand(i)) fish.push(i);
-      }
-      place(forest, 'tree', Math.min(4, Math.round(forest.length / 9 + rnd() * 0.6)), 1);
-      place(goldC, 'gold', Math.min(2, Math.round(goldC.length / 10 + rnd() * 0.7)), 1);
-      place(hill, 'stone', Math.min(3, Math.round(hill.length / 9 + rnd() * 0.6)), 1);
-      place(grass, 'berry', Math.min(3, Math.round(grass.length / 26 + rnd() * 0.5)), 1);
-      if (fish.length > 4) place(fish, 'fish', rnd() < 0.55 ? 1 : 0, 3);
+    // сначала по 1 роще, ягоднику и глыбе рядом с ратушей (2–4 клетки)
+    const startC = (rad) => regions[startRegion].tiles.filter((i) => land[i] && cheb(i, hx, hy) >= 2 && cheb(i, hx, hy) <= rad);
+    for (const type of ['tree', 'berry', 'stone']) {
+      let ok = false;
+      for (const rad of [3, 4, 6]) if ((ok = place(startC(rad), type, 1, 1))) break;
+      if (!ok) for (const rad of [4, 6, 9]) if (place(startC(rad), type, 1, 0)) break;
     }
 
-    // гарантии по всему острову
-    const countType = (t) => nodes.filter((n) => n.type === t).length;
-    const allOf = (pred) => { const a = []; for (let i = 0; i < N; i++) if (pred(i)) a.push(i); return a; };
-    if (countType('gold') < 3) place(allOf((i) => tiles[i] === T.HILL && region[i] !== startRegion), 'gold', 3 - countType('gold'), 1);
-    if (countType('gold') < 3) place(allOf((i) => tiles[i] === T.GRASS && region[i] !== startRegion), 'gold', 3 - countType('gold'), 1);
-    if (countType('tree') < 8) place(allOf((i) => tiles[i] === T.FOREST), 'tree', 8 - countType('tree'), 1);
-    if (countType('stone') < 6) place(allOf((i) => tiles[i] === T.HILL || tiles[i] === T.SAND), 'stone', 6 - countType('stone'), 1);
-    if (countType('fish') < 3) place(allOf((i) => tiles[i] === T.SHALLOW && adjacentLand(i)), 'fish', 3 - countType('fish'), 3);
-
-    // гарантии в стартовой области: роща, глыба, ягодник рядом с ратушей
-    const startTiles = regions[startRegion].tiles;
-    // клетки стартовой области в радиусе 2..rad от ратуши (не вплотную, чтобы было где строить)
-    const startNear = (rad) => startTiles.filter((i) => nearHall(i, rad) && !nearHall(i, 1) && nodeAt[i] < 0);
-    const hasStart = (t) => nodes.some((n) => n.type === t && n.region === startRegion && nearHall(n.i, 6));
-    const ensureStart = (type, terr, convertTo) => {
-      if (hasStart(type)) return;
-      for (const rad of [3, 4, 5, 6]) {
-        let c = startNear(rad).filter((i) => terr.includes(tiles[i]));
-        if (place(c, type, 1, 1) || place(c, type, 1, 0)) return;
-      }
-      // в крайнем случае превратить любую клетку суши рядом
-      for (const rad of [3, 4, 6]) {
-        const c = startNear(rad).filter((i) => land[i] && tiles[i] !== T.MOUNTAIN);
-        if (c.length) {
-          const i = c[Math.floor(rnd() * c.length)];
-          if (convertTo !== undefined) tiles[i] = convertTo;
-          if (addNode(i, type)) return;
+    // остальное — по всему острову, вдали от старта
+    const away = (i) => cheb(i, hx, hy) > 5;
+    const allOf = (pred) => { const a = []; for (let i = 0; i < N; i++) if (region[i] >= 0 && away(i) && pred(i)) a.push(i); return a; };
+    const want = {
+      gold: 3 + (rnd() < 0.5 ? 1 : 0),
+      tree: Math.max(5, Math.round(landCount / 170)),
+      stone: Math.max(4, Math.round(landCount / 240)),
+      berry: Math.max(4, Math.round(landCount / 240)),
+      fish: Math.max(3, Math.round(landCount / 320)),
+    };
+    const prefer = {
+      gold: [(i) => tiles[i] === T.HILL && adjacentTo(i, T.MOUNTAIN), (i) => tiles[i] === T.MOUNTAIN || tiles[i] === T.HILL, (i) => land[i]],
+      tree: [(i) => tiles[i] === T.FOREST, (i) => land[i]],
+      stone: [(i) => tiles[i] === T.HILL, (i) => tiles[i] === T.SAND || tiles[i] === T.MOUNTAIN, (i) => land[i]],
+      berry: [(i) => tiles[i] === T.GRASS, (i) => land[i]],
+      fish: [(i) => tiles[i] === T.SHALLOW && adjacentLand(i)],
+    };
+    for (const type of ['gold', 'tree', 'stone', 'berry', 'fish']) {
+      let left = want[type];
+      for (const spacing of [5, 3, 1]) {
+        for (const pred of prefer[type]) {
+          if (left <= 0) break;
+          left -= place(allOf(pred), type, left, spacing);
         }
       }
-    };
-    ensureStart('tree', [T.FOREST], T.FOREST);
-    ensureStart('berry', [T.GRASS, T.SAND], T.GRASS);
-    ensureStart('stone', [T.HILL, T.GRASS, T.SAND]);
+    }
 
     // место для работника у рыбного места — соседняя клетка суши
     for (const n of nodes) {

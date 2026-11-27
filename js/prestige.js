@@ -4,10 +4,7 @@
   const $ = (s) => document.querySelector(s);
   const T = G.T;
 
-  const COLORS = {
-    [T.DEEP]: '#070b16', [T.SHALLOW]: '#0d1930', [T.SAND]: '#3a3327', [T.GRASS]: '#16221a',
-    [T.FOREST]: '#0f1a11', [T.HILL]: '#24242a', [T.MOUNTAIN]: '#3a3a44',
-  };
+  const NODE_COLORS = { tree: '#4fa055', stone: '#8d98a6', gold: '#ffd04a', berry: '#ee5a52', fish: '#6fb0ee' };
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
   const P = (G.Prestige = {
@@ -140,14 +137,17 @@
       if (this.pw && this.pw.seed === seed) return;
       const w = G.generateWorld(seed);
       const c = G.makeCanvas(w.W * 4, w.H * 4), ctx = c.getContext('2d');
+      ctx.fillStyle = '#060606';
+      ctx.fillRect(0, 0, c.width, c.height);
       for (let y = 0; y < w.H * 4; y++) for (let x = 0; x < w.W * 4; x++) {
-        const t = w.tiles[(y >> 2) * w.W + (x >> 2)];
-        ctx.fillStyle = COLORS[t];
-        const n = G.hash(x, y, seed);
-        if (t === T.FOREST && n < 0.35) ctx.fillStyle = '#1a2e1c';
-        if (t === T.MOUNTAIN && n < 0.3) ctx.fillStyle = '#5a5a66';
-        if ((t === T.DEEP || t === T.SHALLOW) && n < 0.03) ctx.fillStyle = '#1a2a48';
+        const i = (y >> 2) * w.W + (x >> 2);
+        if (!w.land[i]) continue;
+        ctx.fillStyle = G.hash(x, y, seed) < 0.03 ? '#3c3b38' : '#1d1d1c';
         ctx.fillRect(x, y, 1, 1);
+      }
+      for (const n of w.nodes) {
+        ctx.fillStyle = NODE_COLORS[n.type];
+        ctx.fillRect(n.x * 4 + 1, n.y * 4 + 1, 2, 2);
       }
       this.pw = { seed, w, c };
       this.fogC = G.makeCanvas(w.W * 4, w.H * 4);
@@ -166,12 +166,12 @@
       const { c } = this.pw;
       this.reveal += ((this.revealTarget || 0.2) - this.reveal) * Math.min(1, dt * 0.7);
       ctx.imageSmoothingEnabled = false;
-      ctx.fillStyle = '#020308';
+      ctx.fillStyle = '#050505';
       ctx.fillRect(0, 0, cvs.width, cvs.height);
       const sc = Math.max(cvs.width / c.width, cvs.height / c.height) * 1.12;
       const dx = (cvs.width - c.width * sc) / 2 + Math.sin(this.t * 0.07) * 6;
       const dy = (cvs.height - c.height * sc) / 2 + Math.cos(this.t * 0.05) * 4;
-      ctx.globalAlpha = 0.75;
+      ctx.globalAlpha = 0.9;
       ctx.drawImage(c, dx, dy, c.width * sc, c.height * sc);
       ctx.globalAlpha = 1;
       // туман: рваный пиксельный круг, расширяющийся от центра острова
@@ -186,14 +186,14 @@
         if (edge <= 0) continue;
         const bay = BAYER[(y & 3) * 4 + (x & 3)];
         if (edge < 1 && bay > edge) continue;
-        d[o] = 2; d[o + 1] = 3; d[o + 2] = 8; d[o + 3] = 255;
+        d[o] = 5; d[o + 1] = 5; d[o + 2] = 5; d[o + 3] = 255;
       }
       fctx.putImageData(img, 0, 0);
       ctx.drawImage(fc, dx, dy, c.width * sc, c.height * sc);
       // виньетка
       const grd = ctx.createRadialGradient(cvs.width / 2, cvs.height / 2, cvs.height * 0.2, cvs.width / 2, cvs.height / 2, cvs.width * 0.7);
-      grd.addColorStop(0, 'rgba(2,3,8,0.15)');
-      grd.addColorStop(1, 'rgba(2,3,8,0.85)');
+      grd.addColorStop(0, 'rgba(5,5,5,0.1)');
+      grd.addColorStop(1, 'rgba(5,5,5,0.85)');
       ctx.fillStyle = grd;
       ctx.fillRect(0, 0, cvs.width, cvs.height);
     },

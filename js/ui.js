@@ -291,6 +291,7 @@
       const g = G.Game, w = g.w;
       if (x < 0 || y < 0 || x >= w.W || y >= w.H) return '';
       const i = y * w.W + x, rid = w.region[i], reg = w.regions[rid];
+      if (rid < 0) return `<h4>Открытое море</h4><p>Над морем туман не рассеивается. Здесь ничего нет.</p>`;
       if (!g.s.revealed[rid]) {
         if (!g.explorable(rid)) return `<h4>Туман</h4><p>Ничего не разглядеть. Сначала разведайте соседние области.</p>`;
         const cost = g.exploreCost(rid), prog = g.s.progress[rid];
@@ -340,7 +341,7 @@
         body = `<h4>Дорога</h4><p>${g.roadConn[i] ? 'Соединена с ратушей.' : 'Не соединена с ратушей — бонуса нет.'}</p>`;
       } else {
         const terr = G.TERRAIN[w.tiles[i]];
-        body = `<h4>${terr.name}</h4><p>${terr.note || (terr.build ? 'Здесь можно строить.' : 'Здесь строить нельзя.')}</p>`;
+        body = `<h4>${terr.name}</h4><p>${terr.build ? 'Пусто. Здесь можно строить.' : 'Вода. Здесь строить нельзя.'}</p>`;
       }
       if (G.BUILDINGS[tool] && tool !== 'hall') {
         const chk = g.canBuild(tool, i);

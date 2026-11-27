@@ -2,69 +2,73 @@
 (function () {
   const G = (window.G = window.G || {});
 
+  // Монохромная палитра для построек + цветные краски только для ресурсов
   const PAL = {
-    k: '#06070c', w: '#f2efe6', W: '#bdbab2', g: '#7c7c88', d: '#4a4a56', D: '#2c2c36',
-    b: '#6b4a33', B: '#432d1f', n: '#2a1b12', L: '#4f8a55', G: '#2f6238', H: '#1f4226', h: '#14291a',
-    l: '#ffcf6e', y: '#e3b341', Y: '#9c7420', r: '#c0483f', R: '#7a2a24', s: '#74747f', S: '#45454f',
-    t: '#a3a3ae', u: '#3d6a94', U: '#1e3a5c', o: '#e8833a', p: '#d9c9a3', P: '#8f7f5f', v: '#6d5a8c',
+    k: '#0b0b0b', w: '#f2f0ea', W: '#cfcdc7', g: '#9a9893', d: '#5e5c58', D: '#34332f',
+    L: '#8fd18a', G: '#4fa055', H: '#2e6b37', h: '#1d4524',
+    b: '#9a6a44', B: '#6a4528', n: '#3a2616', p: '#e8d8b0', P: '#b09a70',
+    r: '#ee5a52', R: '#a8312c', y: '#ffd04a', Y: '#c08a1e',
+    t: '#c9d3df', s: '#8d98a6', S: '#5a6472',
+    u: '#6fb0ee', U: '#2f6aa8', c: '#d8e8f4', o: '#ff9a3c', l: '#ffcf6e',
   };
   G.PAL = PAL;
 
   const S = {};
 
+  // ---------- ресурсные точки (цветные)
   S.node_tree = [
     '................',
-    '.....hhhhhh.....',
-    '...hhGGGGGGhh...',
-    '..hGGLLGGGGGGh..',
-    '.hGGLLGGGGLGGGh.',
-    '.hGLLGGGGGLLGGh.',
-    'hGGGGGGLGGGGGGGh',
-    'hGGGGGLLGGGGGLGh',
-    'hHGGGGGGGGGGLLGh',
-    '.hHGGGGGGGGGGGh.',
-    '.hHHGGGHGGGGHHh.',
-    '..hhHHHbHHHHhh..',
-    '....hhhbBhhh....',
-    '.......bB.......',
-    '......bbBB......',
-    '.....nnnnnn.....',
+    '....kkkkkkk.....',
+    '...kLLGGGGGk....',
+    '..kLLGGGGGGHk...',
+    '.kLLGGGGGGGGHk..',
+    '.kLGGGGLGGGGHk..',
+    'kLGGGGLLGGGGGHk.',
+    'kGGGGGGGGGGGHHk.',
+    'kGGGGGGGGGGHHHk.',
+    'kHGGGGGGGGHHHhk.',
+    '.kHHGGGGHHHHhk..',
+    '..kkHHHHHhhkk...',
+    '....kkkbBkk.....',
+    '......kbBk......',
+    '.....kbbBBk.....',
+    '.....kkkkkk.....',
   ];
 
   S.node_stone = [
     '................',
     '................',
-    '................',
-    '......kkkk......',
-    '.....kttsSk.....',
-    '....kttssSSk....',
-    '...ktsssSSSk....',
-    '...ktssSSSSkkk..',
-    '..kkssSSSSktsSk.',
-    '.ktskSSSSkttsSSk',
-    '.ktssSkkkktssSSk',
-    '.kssSSSk.kssSSSk',
-    '..kSSSSk..kSSSk.',
-    '...kkkk....kkk..',
+    '.....kkkkk......',
+    '....kttttsk.....',
+    '...kttssssskk...',
+    '..ktssssssSSk...',
+    '..ktsssssSSSk...',
+    '.ktssssSSSSSkkk.',
+    '.ktsssSSSSSktssk',
+    '.kssSSSSSSktsssk',
+    '.kSSSSSSSSktsSSk',
+    '..kSSSSSSSkssSSk',
+    '...kkkkkkkkSSSk.',
+    '..........kkkk..',
     '................',
     '................',
   ];
 
   S.node_gold = [
+    '...........w....',
+    '..........wyw...',
+    '.....kkkkk.w....',
+    '....kddddgk.....',
+    '...kdyyddddkk...',
+    '..kddyyydddgk...',
+    '..kdddyddyydk...',
+    '.kddddddyyyDkkk.',
+    '.kdyyddDDDDkdyDk',
+    '.kdyyyDDyyDkyyDk',
+    '.kDdyDDDyyDkdDDk',
+    '..kDDDDDDDkdDDDk',
+    '...kkkkkkkkkkkk.',
     '................',
-    '..........w.....',
-    '.........wyw....',
-    '......kkkkw.....',
-    '.....ktsySk.....',
-    '....kttyySSk....',
-    '...ktssYSySk....',
-    '...ktysSSSykkk..',
-    '..kkssSyySktyk..',
-    '.ktykSSSSkttsYk.',
-    '.ktssYkkkktyssk.',
-    '.kssSSyk.kssSSk.',
-    '..kSSSSk..kSSk..',
-    '...kkkk....kk...',
     '................',
     '................',
   ];
@@ -73,55 +77,56 @@
     '................',
     '................',
     '................',
-    '................',
-    '......hhhh......',
-    '....hhGGGGhh....',
-    '...hGGrGGLGGh...',
-    '..hGLGGGGrGGGh..',
-    '..hGGrGGLGGGrh..',
-    '.hGGGGGrGGGGGGh.',
-    '.hGrGGGGGGrGLGh.',
-    '.hHGGLGrGGGGGHh.',
-    '..hHHGGGGGrHHh..',
-    '...hhHHHHHHhh...',
-    '.....nnnnnn.....',
+    '.....kkkkkk.....',
+    '...kkGGLLGGkk...',
+    '..kGGrGGGGrGGk..',
+    '.kGLrRGGLGRrGGk.',
+    '.kGGGGGrGGGGLGk.',
+    'kGGrGGrRGGrGGGHk',
+    'kGLRGGGGGGRGGrHk',
+    'kHGGGLGrGGGGGRHk',
+    '.kHGGGGRGGrGHHk.',
+    '..kHHHGGGGHHHk..',
+    '...kkkHHHHkkk...',
+    '......kkkk......',
     '................',
   ];
 
   S.node_fish = [
     '................',
     '................',
-    '....uuuu........',
-    '..uu....uu......',
-    '.u..........u...',
+    '.....uuuuuu.....',
+    '...uu......uu...',
+    '..u..........u..',
     '................',
-    '......kk........',
-    '....kkggk..k....',
-    '..kgggggWkkgk...',
-    '.kgwgggggggk....',
-    '..kgggggWkkgk...',
-    '....kkggk..k....',
-    '......kk........',
-    '...u.........u..',
-    '....uu....uuu...',
-    '......uuuu......',
+    '......kkkkk.....',
+    '....kkcccccck.kk',
+    '...kcckcccccckck',
+    '...kccccccccccck',
+    '....kkUUUUUUk.kk',
+    '......kkkkkk....',
+    '................',
+    '..u..........u..',
+    '...uu......uu...',
+    '.....uuuuuu.....',
   ];
 
+  // ---------- постройки (белые и серые)
   S.hall = [
-    '..........w.....',
-    '..........wwww..',
-    '..........www...',
-    '..........w.....',
-    '....kkkkkkwkk...',
-    '...kDDDDDDDDDk..',
-    '..kDdDDdDDdDDDk.',
-    '.kDDDDDDDDDDDDDk',
+    '..........d.....',
+    '..........dwwwk.',
+    '..........dwwwk.',
+    '..........dkkk..',
+    '...kkkkkkkdkk...',
+    '..kWgggggggggk..',
+    '.kWggggggggggDk.',
+    'kWgggggggggggDDk',
     'kkkkkkkkkkkkkkkk',
-    '.kbbBbbbbbBbbbk.',
-    '.kbllbbkkbbllbk.',
-    '.kbllbbkDkbllbk.',
-    '.kbbBbbkDkbbBbk.',
-    '.kBBBBBkDkBBBBk.',
+    '.kwwwwwwwwwwwwk.',
+    '.kwkkwwwwwwkkwk.',
+    '.kwkkwwkkkwkkwk.',
+    '.kwwwwwkDkwwwwk.',
+    '.kWWWWWkDkWWWWk.',
     '.kkkkkkkkkkkkkk.',
     '................',
   ];
@@ -130,18 +135,18 @@
     '................',
     '................',
     '................',
-    '................',
-    '......kkkk......',
-    '.....kddddk.....',
-    '....kdDddDdk....',
-    '...kdddddddDk...',
-    '..kddDddddDddk..',
-    '.kkkkkkkkkkkkkk.',
-    '..kbbbbbbbbbbk..',
-    '..kbllbbkkbbbk..',
-    '..kbllbbkDkbbk..',
-    '..kBBBBBkDkBBk..',
+    '.......kk.......',
+    '......kggk......',
+    '.....kgggDk.....',
+    '....kgggggDk....',
+    '...kgggggggDk...',
     '..kkkkkkkkkkkk..',
+    '...kwwwwwwwwk...',
+    '...kwkkwwwwwk...',
+    '...kwkkwwkkwk...',
+    '...kwwwwwDDwk...',
+    '...kWWWWWDDWk...',
+    '...kkkkkkkkkk...',
     '................',
   ];
 
@@ -149,18 +154,18 @@
     '................',
     '...........kk...',
     '......kkkkkkdk..',
-    '.....kDDDDDDdk..',
-    '....kDdDdDdDdDk.',
-    '...kDdDdDdDdDdDk',
+    '.....kggggggdk..',
+    '....kgggggggggk.',
+    '...kgggggggggDDk',
     '..kkkkkkkkkkkkkk',
-    '..kbbbbbbbbbbbk.',
-    '..kbllbbllbbllk.',
-    '..kBBBBBBBBBBBk.',
+    '..kwwwwwwwwwwwk.',
+    '..kwkkwwkkwwkkk.',
+    '..kwkkwwkkwwkkk.',
     '..kkkkkkkkkkkkk.',
-    '..ksssssssssSSk.',
-    '..ksllsskksllSk.',
-    '..ksllsskDksSSk.',
-    '..kSSSSSkDkSSSk.',
+    '..kWWWWWWWWWWWk.',
+    '..kWkkWWWkkkWWk.',
+    '..kWkkWWWkDkWWk.',
+    '..kWWWWWWkDkWWk.',
     '..kkkkkkkkkkkkk.',
   ];
 
@@ -168,38 +173,38 @@
     '................',
     '................',
     '................',
-    '....kkkkkkkkk...',
-    '...kBBBBBBBBBk..',
-    '..kBbbbbbbbbbBk.',
-    '.kkkkkkkkkkkkkkk',
-    '..kB...kk...kBk.',
-    '..kB..kWgk..kBk.',
-    '..kB.kWgkWk.kBk.',
-    '..kB.kgkkgk.kBk.',
-    '..kB.kWkgWk.kBk.',
-    '..kBkpbbbbpkkBk.',
-    '..kBkPbbbbPkkBk.',
-    '..kkkkkkkkkkkkk.',
-    '................',
+    '..kkkkkkkkkkkk..',
+    '.kggggggggggggk.',
+    'kggggggggggggggk',
+    'kkkkkkkkkkkkkkkk',
+    '.kw....kk....wk.',
+    '.kw...kWWk...wk.',
+    '.kw..kWkkWk..wk.',
+    '.kw..kWkkWk..wk.',
+    '.kw...kWWk...wk.',
+    '.kwkkkkkkkkkkwk.',
+    '.kwkbbbbbbbbkwk.',
+    '.kwkBBBBBBBBkwk.',
+    '.kkkkkkkkkkkkkk.',
   ];
 
   S.mason = [
     '................',
     '................',
     '................',
-    '....kkkkkkk.....',
-    '...kDDDDDDDk....',
-    '..kDdDdDdDdDk...',
-    '.kkkkkkkkkkkkk..',
-    '..ksssssssssk...',
-    '..ksllsskkssk...',
-    '..ksllsskDssk...',
-    '..kSSSSSkDSSkkkk',
-    '..kkkkkkkkkkttsk',
-    '...........ksSSk',
-    '.........kkkkkkk',
-    '.........kttskSk',
-    '.........kkkkkkk',
+    '....kkkkk.......',
+    '...kgggggk......',
+    '..kgggggggk.....',
+    '.kkkkkkkkkkk....',
+    '..kwwwwwwwk.....',
+    '..kwkkwwwwk.....',
+    '..kwkkwwkwkkkkk.',
+    '..kwwwwwDwktsSk.',
+    '..kwwwwwDwktsSk.',
+    '..kWWWWWDWkkkkkk',
+    '..kkkkkkkkktssSk',
+    '..........kSSSSk',
+    '..........kkkkkk',
   ];
 
   S.kitchen = [
@@ -208,16 +213,16 @@
     '..........kk....',
     '..........kdk...',
     '......kkkkkdk...',
-    '.....kDDDDDdk...',
-    '....kDdDdDdDDk..',
-    '...kDdDdDdDdDDk.',
+    '.....kgggggdk...',
+    '....kgggggggDk..',
+    '...kgggggggggDk.',
     '..kkkkkkkkkkkkkk',
-    '...kbbbbbbbbbk..',
-    '...kbllbbkkbbk..',
-    '...kbllbbkDkbk..',
-    '...kBBBBBkDkBk..',
+    '...kwwwwwwwwwk..',
+    '...kwkokwwkkwk..',
+    '...kwkokwwDDwk..',
+    '...kwkkkwwDDwk..',
+    '...kWWWWWWDDWk..',
     '...kkkkkkkkkkk..',
-    '................',
     '................',
   ];
 
@@ -226,59 +231,58 @@
     '................',
     '................',
     '.....kkkkkk.....',
-    '...kksSSssSkk...',
-    '..ksssSkkSssSk..',
-    '.ksSsBbbbbbBsSk.',
-    '.ksSkBkkkkkBkSk.',
-    'ksSSkBkkkkkBkSSk',
-    'kSsSkBkkkkkBkSSk',
-    'kSSSkBkkkkkBkSSk',
-    'kkkkkBkgkgkBkkkk',
-    '....kbkgkgkbk...',
+    '...kkggggggkk...',
+    '..kgggggggggdk..',
+    '.kggggkkkkggddk.',
+    '.kgggkbbbbkgddk.',
+    'kgggkbkkkkbkgddk',
+    'kggdkbkkkkbkdddk',
+    'kgddkbkkykbkdddk',
+    'kdddkbkkkkbkdDDk',
+    'kkkkkbkkkkbkkkkk',
     '................',
     '................',
     '................',
   ];
 
   S.tower = [
-    '.......kk.......',
-    '......kllk......',
-    '.....kkkkkk.....',
-    '.....kDdDdk.....',
-    '.....kkkkkk.....',
-    '......ksSk......',
-    '......kssk......',
-    '......kslk......',
-    '......kSsk......',
-    '......kssk......',
-    '......ksSk......',
-    '......kssk......',
-    '.....ksSssk.....',
-    '.....kSSSSk.....',
-    '.....kkkkkk.....',
     '................',
+    '................',
+    '......kkkk......',
+    '.....kwwwwk.....',
+    '....kkkkkkkk....',
+    '....kgdgdgdk....',
+    '....kkkkkkkk....',
+    '.....kwwwWk.....',
+    '.....kwwwWk.....',
+    '.....kwkkWk.....',
+    '.....kwkkWk.....',
+    '.....kwwwWk.....',
+    '.....kwwwWk.....',
+    '....kwwwwWWk....',
+    '....kwwwwWWk....',
+    '...kkkkkkkkkk...',
   ];
 
   S.obelisk = [
+    '................',
     '.......kk.......',
     '......kwWk......',
-    '......kWgk......',
-    '......kWgk......',
-    '.....kWWggk.....',
-    '.....kWggdk.....',
-    '.....kWgydk.....',
-    '.....kWggdk.....',
-    '.....kWgydk.....',
-    '.....kWggdk.....',
-    '.....kWggdk.....',
-    '....kWWggddk....',
+    '......kwWk......',
+    '.....kwwWgk.....',
+    '.....kwkWgk.....',
+    '.....kwwWgk.....',
+    '.....kwkWgk.....',
+    '.....kwwWgk.....',
+    '.....kwwWgk.....',
+    '....kwwwWggk....',
+    '....kwwwWggk....',
     '...kkkkkkkkkk...',
-    '...ksssssSSSk...',
+    '...kWWWWggggk...',
     '...kkkkkkkkkk...',
     '................',
   ];
 
-  // инструменты
   S.tool_hand = [
     '................',
     '......kk........',
@@ -489,12 +493,12 @@
   ];
   S.ic_house = [
     '...kk...',
-    '..kddk..',
-    '.kdddDk.',
+    '..kggk..',
+    '.kgggDk.',
     'kkkkkkkk',
-    '.kbbbbk.',
-    '.klbkbk.',
-    '.kbbkbk.',
+    '.kwwwwk.',
+    '.kwkwwk.',
+    '.kwwkwk.',
     '.kkkkkk.',
   ];
   S.ic_road = [
@@ -566,30 +570,11 @@
     return c;
   }
 
-  // ель — штамп для декора леса
-  const PINE = [
-    '...h...',
-    '..hGh..',
-    '..hGh..',
-    '.hGLGh.',
-    '.hGGGh.',
-    'hGLGGGh',
-    'hGGGLGh',
-    'hhGGGhh',
-    '..hBh..',
-    '...B...',
-  ];
-  const PINE_DARK = PINE.map((r) => r.replace(/L/g, 'G').replace(/G/g, 'H'));
-
   G.SPR = {};
   G.ICON_URL = {};
 
   G.initSprites = function () {
     for (const k in S) G.SPR[k] = fromRows(S[k], k.startsWith('ic_') ? 8 : 16);
-    G.SPR.pine = fromRows(PINE, 7);
-    G.SPR.pineDark = fromRows(PINE_DARK, 7);
-    G.SPR.mountain = [makeMountain(0), makeMountain(1)];
-    G.SPR.rocks = makeRocks();
     for (const k in G.SPR) {
       if (k.startsWith('ic_') || k.startsWith('tool_') || G.BUILDINGS[k] || k.startsWith('node_')) {
         G.ICON_URL[k] = G.SPR[k].toDataURL();
@@ -597,83 +582,35 @@
     }
   };
 
-  function makeMountain(v) {
-    const c = makeCanvas(16, 16), ctx = c.getContext('2d');
-    const px = (x, y, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, 1, 1); };
-    const peaks = v === 0 ? [[8, 2, 7], [3, 8, 3]] : [[6, 3, 6], [12, 7, 4]];
-    // заливка
-    for (const [cx, top, half] of peaks) {
-      for (let y = top; y <= 14; y++) {
-        const hw = Math.round(((y - top) / (14 - top)) * (half + 1)) ;
-        for (let x = cx - hw; x <= cx + hw; x++) {
-          if (x < 0 || x > 15) continue;
-          let col = x < cx ? '#3a3a44' : '#25252d';
-          if (x < cx && (x + y) % 5 === 0) col = '#474752';
-          if (y - top < 3 && Math.abs(x - cx) <= (y - top)) col = x <= cx ? PAL.w : PAL.W;
-          if (y - top === 3 && (x + v) % 2 === 0 && Math.abs(x - cx) <= 3) col = x <= cx ? PAL.W : PAL.g;
-          px(x, y, col);
-        }
-      }
-    }
-    // контур
-    const img = ctx.getImageData(0, 0, 16, 16).data;
-    const solid = (x, y) => x >= 0 && y >= 0 && x < 16 && y < 16 && img[(y * 16 + x) * 4 + 3] > 0;
-    const out = [];
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-      if (solid(x, y)) continue;
-      if (solid(x + 1, y) || solid(x - 1, y) || solid(x, y + 1) || solid(x, y - 1)) out.push([x, y]);
-    }
-    for (const [x, y] of out) px(x, y, PAL.k);
-    return c;
+  // Человечек: белая фигурка 5×7 с тёмным контуром (видна и на белых постройках).
+  // Кадры: 0,1 — ходьба, 2,3 — работа
+  function personPixels(frame) {
+    const px = [[-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1], [0, 2], [-1, 3], [0, 3], [1, 3], [0, 4]];
+    const tool = [];
+    if (frame === 0) px.push([-2, 3], [2, 3], [-1, 5], [1, 5], [-1, 6], [1, 6]);
+    else if (frame === 1) px.push([-2, 4], [2, 4], [0, 5], [0, 6], [-1, 6]);
+    else if (frame === 2) { px.push([-1, 5], [1, 5], [-1, 6], [1, 6], [2, 2], [2, 1]); tool.push([2, 0], [3, 0], [3, -1]); }
+    else { px.push([-1, 5], [1, 5], [-1, 6], [1, 6], [2, 3], [3, 4]); tool.push([4, 4], [4, 5], [3, 5]); }
+    return { px, tool };
   }
+  const PERSON = [0, 1, 2, 3].map(personPixels);
 
-  function makeRocks() {
-    const c = makeCanvas(16, 16), ctx = c.getContext('2d');
-    const r = fromRows([
-      '................',
-      '................',
-      '................',
-      '................',
-      '................',
-      '................',
-      '................',
-      '................',
-      '...........kk...',
-      '..........ktSk..',
-      '...kk.....kSSk..',
-      '..ktSk.....kk...',
-      '..kSSk..........',
-      '...kk...........',
-      '................',
-      '................',
-    ], 16);
-    ctx.drawImage(r, 0, 0);
-    return c;
-  }
-
-  // Человечек: белая фигурка 5×7, кадры: 0,1 — ходьба, 2,3 — работа
   G.drawPerson = function (ctx, x, y, frame, flip, tool) {
-    const W = PAL.w, K = 'rgba(6,7,12,0.55)';
-    ctx.fillStyle = K;
-    ctx.fillRect(x - 2, y + 6, 5, 1); // тень
-    ctx.fillStyle = W;
     const f = flip ? -1 : 1;
-    const P = (dx, dy) => ctx.fillRect(x + dx * f, y + dy, 1, 1);
-    // голова
-    P(-1, 0); P(0, 0); P(1, 0);
-    P(-1, 1); P(0, 1); P(1, 1);
-    // тело
-    P(0, 2); P(-1, 3); P(0, 3); P(1, 3); P(0, 4);
-    if (frame === 0) { P(-2, 3); P(2, 3); P(-1, 5); P(1, 5); P(-1, 6); P(1, 6); }
-    else if (frame === 1) { P(-2, 4); P(2, 4); P(0, 5); P(0, 6); P(-1, 6); }
-    else if (frame === 2) { // руки вверх (замах)
-      P(-1, 5); P(1, 5); P(-1, 6); P(1, 6);
-      P(2, 2); P(2, 1);
-      if (tool) { ctx.fillStyle = tool; P(2, 0); P(3, 0); P(3, -1); }
-    } else { // удар
-      P(-1, 5); P(1, 5); P(-1, 6); P(1, 6);
-      P(2, 3); P(3, 4);
-      if (tool) { ctx.fillStyle = tool; P(4, 4); P(4, 5); P(3, 5); }
+    const { px, tool: tp } = PERSON[frame];
+    const all = tool ? px.concat(tp) : px;
+    // контур
+    ctx.fillStyle = PAL.k;
+    for (const [dx, dy] of all) {
+      const X = x + dx * f, Y = y + dy;
+      ctx.fillRect(X - 1, Y, 1, 1); ctx.fillRect(X + 1, Y, 1, 1);
+      ctx.fillRect(X, Y - 1, 1, 1); ctx.fillRect(X, Y + 1, 1, 1);
+    }
+    ctx.fillStyle = PAL.w;
+    for (const [dx, dy] of px) ctx.fillRect(x + dx * f, y + dy, 1, 1);
+    if (tool) {
+      ctx.fillStyle = tool;
+      for (const [dx, dy] of tp) ctx.fillRect(x + dx * f, y + dy, 1, 1);
     }
   };
 })();

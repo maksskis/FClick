@@ -4,20 +4,17 @@
   const T = G.T, TS = 16;
 
   const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  // Фон минимальный и бесцветный: цвет есть только у ресурсов
   const C = {
-    deep: hex('#0a1020'), deep2: hex('#0f1830'), deep3: hex('#080d1a'),
-    sh: hex('#11213b'), sh2: hex('#162a4a'), sh3: hex('#1d3659'), foam: hex('#5d7a99'),
-    sand: hex('#4b4232'), sand2: hex('#554b39'), sand3: hex('#3f3729'), wet: hex('#353025'),
-    grass: hex('#1b281b'), grass2: hex('#213121'), grass3: hex('#172217'), blade: hex('#2c4229'), flower: hex('#d8d4c8'),
-    forest: hex('#141f15'), forest2: hex('#18251a'), forest3: hex('#0f1810'),
-    hill: hex('#2a2a2f'), hill2: hex('#323238'), hill3: hex('#202025'), pebble: hex('#3d3d45'),
-    mount: hex('#202026'), mount2: hex('#27272e'),
-    road: hex('#3b352d'), road2: hex('#2c2722'), road3: hex('#4a443b'),
+    land: hex('#272725'), land2: hex('#2a2a28'), dot: hex('#353532'), coast: hex('#55534e'),
+    flower: hex('#9a9893'), flower2: hex('#45443f'),
+    water: hex('#0b0b0b'), wave: hex('#191919'), foam: hex('#2a2a29'),
+    road: hex('#4a4945'), road2: hex('#3a3936'), road3: hex('#5a5955'),
   };
   // туман: обычный и «изучаемый» (соседний)
-  const FOG = [hex('#04050a'), hex('#07080f'), hex('#0b0c16')];
-  const FOGX = [hex('#0b0d17'), hex('#10131f'), hex('#161a2b')];
-  const FOG_BORDER = hex('#2a3050');
+  const FOG = [hex('#030303'), hex('#060606'), hex('#0a0a0a')];
+  const FOGX = [hex('#0d0d0d'), hex('#111111'), hex('#171717')];
+  const FOG_BORDER = hex('#3d3d3b');
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
   const R = (G.R = {
@@ -65,66 +62,37 @@
       const ctx = this.staticC.getContext('2d');
       const img = ctx.createImageData(W * TS, H * TS);
       const d = img.data, PW = W * TS;
-      const tileAt = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? T.DEEP : w.tiles[y * W + x]);
-      const isWater = (t) => t === T.DEEP || t === T.SHALLOW;
+      const isLand = (x, y) => x >= 0 && y >= 0 && x < W && y < H && w.land[y * W + x];
       for (let y = 0; y < H; y++) {
         for (let x = 0; x < W; x++) {
-          const t = w.tiles[y * W + x];
-          const wl = isWater(tileAt(x - 1, y)), wr = isWater(tileAt(x + 1, y));
-          const wu = isWater(tileAt(x, y - 1)), wd = isWater(tileAt(x, y + 1));
-          const ll = !isWater(tileAt(x - 1, y)), lr = !isWater(tileAt(x + 1, y));
-          const lu = !isWater(tileAt(x, y - 1)), ld = !isWater(tileAt(x, y + 1));
+          const land = w.land[y * W + x];
+          // цветочек: редкая бесцветная точка с лепестками
+          const fl = land && G.hash(x, y, seed + 17) < 0.07;
+          const fx = 3 + Math.floor(G.hash(x, y, seed + 18) * 10), fy = 3 + Math.floor(G.hash(x, y, seed + 19) * 10);
+          const nl = isLand(x - 1, y), nr = isLand(x + 1, y), nu = isLand(x, y - 1), nd = isLand(x, y + 1);
           for (let py = 0; py < TS; py++) {
             for (let px = 0; px < TS; px++) {
               const gx = x * TS + px, gy = y * TS + py;
               const n = G.hash(gx, gy, seed);
               let c;
-              switch (t) {
-                case T.DEEP: {
-                  c = C.deep;
-                  const wave = (gx + ((gy / 4) | 0) * 7) % 29 < 3 && gy % 4 === 0 && G.hash(gx >> 4, gy >> 2, seed + 3) < 0.35;
-                  if (wave) c = C.deep2; else if (n < 0.02) c = C.deep3;
-                  break;
+              if (land) {
+                c = G.noise2(gx / 9, gy / 9, seed + 11) > 0.6 ? C.land2 : C.land;
+                if (n > 0.992) c = C.dot;
+                if (fl) {
+                  const dx = Math.abs(px - fx), dy = Math.abs(py - fy);
+                  if (dx === 0 && dy === 0) c = C.flower;
+                  else if (dx + dy === 1) c = C.flower2;
                 }
-                case T.SHALLOW: {
-                  c = C.sh;
-                  const wave = (gx + ((gy / 3) | 0) * 5) % 19 < 3 && gy % 3 === 0 && G.hash(gx >> 3, gy >> 2, seed + 5) < 0.45;
-                  if (wave) c = C.sh2;
-                  // пена у берега
-                  let e = 99;
-                  if (ll) e = Math.min(e, px); if (lr) e = Math.min(e, 15 - px);
-                  if (lu) e = Math.min(e, py); if (ld) e = Math.min(e, 15 - py);
-                  if (e === 0) c = (px + py) % 2 === 0 ? C.foam : C.sh3;
-                  else if (e === 1) c = n < 0.5 ? C.sh3 : C.sh2;
-                  else if (e === 2 && n < 0.3) c = C.sh2;
-                  break;
-                }
-                case T.SAND: {
-                  c = n < 0.18 ? C.sand2 : n > 0.88 ? C.sand3 : C.sand;
-                  let e = 99;
-                  if (wl) e = Math.min(e, px); if (wr) e = Math.min(e, 15 - px);
-                  if (wu) e = Math.min(e, py); if (wd) e = Math.min(e, 15 - py);
-                  if (e === 0) c = C.wet;
-                  else if (e === 1 && n < 0.5) c = C.wet;
-                  break;
-                }
-                case T.GRASS: {
-                  const patch = G.noise2(gx / 7, gy / 7, seed + 11);
-                  c = patch > 0.62 ? C.grass2 : patch < 0.3 ? C.grass3 : C.grass;
-                  const nb = G.hash(gx, gy + 1, seed);
-                  if (n > 0.965 || nb > 0.965) c = C.blade;
-                  if (n > 0.9975) c = C.flower;
-                  break;
-                }
-                case T.FOREST:
-                  c = n < 0.2 ? C.forest2 : n > 0.85 ? C.forest3 : C.forest;
-                  break;
-                case T.HILL:
-                  c = n < 0.14 ? C.hill2 : n > 0.9 ? C.hill3 : C.hill;
-                  if (n > 0.985) c = C.pebble;
-                  break;
-                default:
-                  c = n < 0.3 ? C.mount2 : C.mount;
+                // тонкая береговая линия
+                if ((!nl && px === 0) || (!nr && px === 15) || (!nu && py === 0) || (!nd && py === 15)) c = C.coast;
+              } else {
+                c = C.water;
+                const wave = gy % 5 === 0 && (gx + ((gy / 5) | 0) * 7) % 21 < 3 && G.hash(gx >> 4, gy, seed + 3) < 0.4;
+                if (wave) c = C.wave;
+                let e = 99;
+                if (nl) e = Math.min(e, px); if (nr) e = Math.min(e, 15 - px);
+                if (nu) e = Math.min(e, py); if (nd) e = Math.min(e, 15 - py);
+                if (e === 1 && (px + py) % 2 === 0) c = C.foam;
               }
               const o = (gy * PW + gx) * 4;
               d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
@@ -133,28 +101,7 @@
         }
       }
       ctx.putImageData(img, 0, 0);
-      // «чистая» земля без декора — под дороги и постройки (вырубка леса)
-      this.groundC = G.makeCanvas(W * TS, H * TS);
-      this.groundC.getContext('2d').drawImage(this.staticC, 0, 0);
-
-      // декор
-      for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
-          const i = y * W + x, t = w.tiles[i];
-          const hh = G.hash(x, y, seed + 77);
-          if (w.nodeAt[i] >= 0) continue;
-          if (t === T.FOREST) {
-            const spots = hh < 0.5 ? [[0, 1], [8, 3], [3, 6]] : [[5, 0], [0, 5], [9, 6]];
-            spots.sort((a, b) => a[1] - b[1]);
-            for (const [sx, sy] of spots) ctx.drawImage(G.hash(x + sx, y, seed) < 0.5 ? G.SPR.pine : G.SPR.pineDark, x * TS + sx, y * TS + sy);
-          } else if (t === T.MOUNTAIN) {
-            ctx.drawImage(G.SPR.mountain[hh < 0.5 ? 0 : 1], x * TS, y * TS);
-          } else if (t === T.HILL && hh < 0.3) {
-            ctx.drawImage(G.SPR.rocks, x * TS, y * TS);
-          }
-        }
-      }
-      // ресурсные точки
+      // ресурсные точки — единственное цветное на карте
       for (const n of w.nodes) ctx.drawImage(G.SPR['node_' + n.type], n.x * TS, n.y * TS);
     },
 
@@ -162,14 +109,9 @@
       const ctx = this.worldC.getContext('2d');
       ctx.clearRect(0, 0, this.worldC.width, this.worldC.height);
       ctx.drawImage(this.staticC, 0, 0);
-      const g = G.Game, W = g.w.W;
-      const clear = (i) => {
-        const x = (i % W) * TS, y = ((i / W) | 0) * TS;
-        ctx.clearRect(x, y, TS, TS);
-        ctx.drawImage(this.groundC, x, y, TS, TS, x, y, TS, TS);
-      };
-      for (let i = 0; i < g.roads.length; i++) if (g.roads[i]) { clear(i); this.drawRoad(ctx, i); }
-      for (const [i, b] of g.bldAt) { clear(i); this.drawBuilding(ctx, i, b); }
+      const g = G.Game;
+      for (let i = 0; i < g.roads.length; i++) if (g.roads[i]) this.drawRoad(ctx, i);
+      for (const [i, b] of g.bldAt) this.drawBuilding(ctx, i, b);
     },
 
     redrawTile(i) {
@@ -180,11 +122,10 @@
         const nx = x + dx, ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= w.W || ny >= w.H) continue;
         const j = ny * w.W + nx;
-        const b = g.bldAt.get(j);
-        const src = g.roads[j] || b ? this.groundC : this.staticC;
         ctx.clearRect(nx * TS, ny * TS, TS, TS);
-        ctx.drawImage(src, nx * TS, ny * TS, TS, TS, nx * TS, ny * TS, TS, TS);
+        ctx.drawImage(this.staticC, nx * TS, ny * TS, TS, TS, nx * TS, ny * TS, TS, TS);
         if (g.roads[j]) this.drawRoad(ctx, j);
+        const b = g.bldAt.get(j);
         if (b) this.drawBuilding(ctx, j, b);
       }
     },
@@ -198,11 +139,11 @@
       };
       const L = link(x - 1, y), Rr = link(x + 1, y), U = link(x, y - 1), D = link(x, y + 1);
       const inside = (px, py) => {
-        if (px >= 4 && px <= 11 && py >= 4 && py <= 11) return true;
-        if (L && px < 4 && py >= 4 && py <= 11) return true;
-        if (Rr && px > 11 && py >= 4 && py <= 11) return true;
-        if (U && py < 4 && px >= 4 && px <= 11) return true;
-        if (D && py > 11 && px >= 4 && px <= 11) return true;
+        if (px >= 3 && px <= 12 && py >= 3 && py <= 12) return true;
+        if (L && px < 3 && py >= 3 && py <= 12) return true;
+        if (Rr && px > 12 && py >= 3 && py <= 12) return true;
+        if (U && py < 3 && px >= 3 && px <= 12) return true;
+        if (D && py > 12 && px >= 3 && px <= 12) return true;
         return false;
       };
       for (let py = 0; py < TS; py++) {
@@ -305,7 +246,7 @@
     },
     zoomAt(cx, cy, factor) {
       const [wx, wy] = this.screenToWorld(cx, cy);
-      const z = G.clamp(this.cam.zoom * factor, 1, 6);
+      const z = G.clamp(this.cam.zoom * factor, 1.5, 8);
       this.cam.zoom = z;
       const [wx2, wy2] = this.screenToWorld(cx, cy);
       this.cam.x += wx - wx2; this.cam.y += wy - wy2;
@@ -377,7 +318,7 @@
         const x = tx0 + Math.floor(Math.random() * (tx1 - tx0 + 1)), y = ty0 + Math.floor(Math.random() * (ty1 - ty0 + 1));
         const i = y * w.W + x;
         if (w.land[i] || !g.s.revealed[w.region[i]]) continue;
-        this.sparks.push({ x: x * TS + Math.floor(Math.random() * TS), y: y * TS + Math.floor(Math.random() * TS), t: 0, life: 0.7, vy: 0, c: '#4d6f96', water: true });
+        this.sparks.push({ x: x * TS + Math.floor(Math.random() * TS), y: y * TS + Math.floor(Math.random() * TS), t: 0, life: 0.7, vy: 0, c: '#3a3a38', water: true });
       }
     },
 
@@ -389,7 +330,7 @@
         if (b.w && !b.stalled && (b.t === 'kitchen' || b.t === 'mine' || b.t === 'sawmill' || b.t === 'mason')) {
           if (Math.random() < dt * 2.5) {
             const sx = b.t === 'kitchen' ? x + 11 : x + 8, sy = b.t === 'kitchen' ? y + 2 : y + 4;
-            this.smokes.push({ x: sx, y: sy, t: 0, life: 1.6, c: b.t === 'mine' ? '#e3b341' : '#6b6b78' });
+            this.smokes.push({ x: sx, y: sy, t: 0, life: 1.6, c: b.t === 'mine' ? '#ffd04a' : '#8a8883' });
           }
         }
         if (b.w && b.stalled) {
@@ -422,8 +363,8 @@
           frame = 2 + (Math.floor(p.t * 3.2) % 2);
           if (p.job.kind === 'node') {
             const type = w.nodes[p.job.k].type;
-            tool = type === 'tree' ? '#a3a3ae' : type === 'berry' ? '#c0483f' : type === 'fish' ? '#6b4a33' : '#7c7c88';
-          } else tool = '#7c7c88';
+            tool = type === 'berry' ? '#ee5a52' : type === 'fish' ? '#9a6a44' : '#9a9893';
+          } else tool = '#9a9893';
         } else frame = 0;
         G.drawPerson(ctx, Math.round(p.x), Math.round(p.y), frame, p.flip, tool);
       }
@@ -437,7 +378,7 @@
         if (a.t > 0.9) { this.revealAnims.splice(k, 1); continue; }
         const r = w.regions[a.rid];
         const p = a.t / 0.9;
-        ctx.fillStyle = '#0b0d17';
+        ctx.fillStyle = '#0d0d0d';
         for (const i of r.tiles) {
           const x = i % w.W, y = (i / w.W) | 0;
           // клетки исчезают волной от центра области
@@ -467,7 +408,7 @@
 
     drawMist(ctx, dt) {
       const g = G.Game, w = g.w;
-      ctx.fillStyle = '#2a3050';
+      ctx.fillStyle = '#2c2c2b';
       for (let k = 0; k < this.mists.length; k++) {
         const m = this.mists[k];
         m.x += m.v * dt;
@@ -527,20 +468,20 @@
         else this.outline(ctx, x, y, 'rgba(242,239,230,0.35)');
       } else if (tool === 'demolish') {
         const can = g.roads[i] || (g.bldAt.has(i) && g.bldAt.get(i).t !== 'hall');
-        this.outline(ctx, x, y, can ? '#c0483f' : 'rgba(192,72,63,0.35)');
+        this.outline(ctx, x, y, can ? '#ee5a52' : 'rgba(238,90,82,0.35)');
       } else if (def) {
         const chk = g.canBuild(tool, i);
         ctx.globalAlpha = 0.65;
         if (tool === 'road') {
-          ctx.fillStyle = '#3b352d';
-          ctx.fillRect(x * TS + 4, y * TS + 4, 8, 8);
+          ctx.fillStyle = '#4a4945';
+          ctx.fillRect(x * TS + 3, y * TS + 3, 10, 10);
         } else ctx.drawImage(G.SPR[tool], x * TS, y * TS);
         ctx.globalAlpha = 1;
         if (!chk.ok) {
-          ctx.fillStyle = 'rgba(192,72,63,0.35)';
+          ctx.fillStyle = 'rgba(238,90,82,0.3)';
           ctx.fillRect(x * TS, y * TS, TS, TS);
         }
-        this.outline(ctx, x, y, chk.ok ? '#f2efe6' : '#c0483f');
+        this.outline(ctx, x, y, chk.ok ? '#f2f0ea' : '#ee5a52');
       }
     },
 
@@ -559,34 +500,36 @@
     drawRegionMarkers(ctx) {
       const g = G.Game, w = g.w, dpr = this.dpr;
       const hoverRid = this.hover && this.hover.x >= 0 && this.hover.y >= 0 && this.hover.x < w.W && this.hover.y < w.H
-        ? w.region[this.hover.y * w.W + this.hover.x] : -1;
-      const z = Math.max(1, Math.round(Math.min(this.cam.zoom, 3)));
+        ? w.region[this.hover.y * w.W + this.hover.x] : -2;
+      const z = Math.max(2, Math.round(this.cam.zoom * 0.7));
       for (const r of w.regions) {
         if (!g.explorable(r.id)) continue;
         let [sx, sy] = this.worldToScreen(r.labelX * TS + 8, r.labelY * TS + 8);
         sx *= dpr; sy *= dpr;
-        if (sx < -60 || sy < -60 || sx > this.canvas.width + 60 || sy > this.canvas.height + 60) continue;
+        if (sx < -80 || sy < -80 || sx > this.canvas.width + 80 || sy > this.canvas.height + 80) continue;
         const k = z * dpr;
         const bob = Math.round(Math.sin(this.time * 2 + r.id) * 1.5 * dpr);
         const hot = hoverRid === r.id || g.s.target === r.id;
-        ctx.globalAlpha = hot ? 1 : 0.55;
+        ctx.globalAlpha = hot ? 1 : 0.6;
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(G.SPR.ic_question, Math.round(sx - 4 * k), Math.round(sy - 10 * k) + bob, 8 * k, 8 * k);
+        ctx.drawImage(G.SPR.ic_question, Math.round(sx - 4 * k), Math.round(sy - 9 * k) + bob, 8 * k, 8 * k);
         const prog = g.s.progress[r.id], cost = g.exploreCost(r.id);
         if (prog > 0 || hot) {
-          const bw = 30 * k, bh = 4 * k;
+          const bw = 22 * k, bh = 3 * k;
           const bx = Math.round(sx - bw / 2), by = Math.round(sy + 2 * k);
-          ctx.fillStyle = '#04050a';
-          ctx.fillRect(bx - k, by - k, bw + 2 * k, bh + 2 * k);
-          ctx.fillStyle = '#2a3050';
+          ctx.fillStyle = '#000';
+          ctx.fillRect(bx - dpr * 2, by - dpr * 2, bw + dpr * 4, bh + dpr * 4);
+          ctx.fillStyle = '#3d3d3b';
           ctx.fillRect(bx, by, bw, bh);
-          ctx.fillStyle = '#f2efe6';
+          ctx.fillStyle = '#f2f0ea';
           ctx.fillRect(bx, by, Math.round(bw * Math.min(1, prog / cost)), bh);
           if (hot) {
-            ctx.font = `${Math.round(11 * dpr)}px "Pixelify Sans", monospace`;
+            ctx.font = `600 ${Math.round(14 * dpr)}px "Rubik", system-ui, sans-serif`;
             ctx.textAlign = 'center';
-            ctx.fillStyle = '#bdbab2';
-            ctx.fillText(Math.floor(prog) + ' / ' + cost, sx, by + bh + 13 * dpr);
+            ctx.fillStyle = '#000';
+            ctx.fillText(Math.floor(prog) + ' / ' + cost, sx + dpr, by + bh + 17 * dpr + dpr);
+            ctx.fillStyle = '#f2f0ea';
+            ctx.fillText(Math.floor(prog) + ' / ' + cost, sx, by + bh + 17 * dpr);
           }
         }
       }
@@ -603,7 +546,7 @@
         let [sx, sy] = this.worldToScreen(f.x, f.y);
         sy += f.vy * f.t;
         ctx.globalAlpha = Math.min(1, 2 * (1 - f.t / f.life));
-        ctx.font = `600 ${Math.round(f.size * dpr)}px "Pixelify Sans", monospace`;
+        ctx.font = `600 ${Math.round(f.size * dpr)}px "Rubik", system-ui, sans-serif`;
         ctx.fillStyle = '#04050a';
         ctx.fillText(f.text, sx * dpr + dpr * 1.5, sy * dpr + dpr * 1.5);
         ctx.fillStyle = f.color;

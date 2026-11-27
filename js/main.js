@@ -11,7 +11,7 @@
     G.on('world', () => {
       R.setWorld();
       const w = G.Game.w;
-      R.cam.zoom = window.innerWidth >= 1100 ? 3 : 2;
+      R.cam.zoom = window.innerWidth >= 1100 ? 4 : 3;
       R.centerOnTile(w.hallX, w.hallY + 1);
       G.UI.hideTip();
     });
@@ -88,29 +88,30 @@
     if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
     const i = y * w.W + x, rid = w.region[i];
     const [wx, wy] = R.screenToWorld(cx, cy);
+    if (rid < 0) { R.addFloat(wx, wy, 'Открытое море', { color: '#9a9893', size: 13 }); return; }
     if (!g.s.revealed[rid]) {
       const r = g.exploreClick(rid);
-      if (!r.ok) { R.addFloat(wx, wy, 'Слишком далеко', { color: '#8a8fa8', size: 12 }); G.Audio.error(); return; }
+      if (!r.ok) { R.addFloat(wx, wy, 'Слишком далеко', { color: '#9a9893', size: 14 }); G.Audio.error(); return; }
       if (r.crit) {
-        R.addFloat(wx, wy - 4, 'КРИТ +' + r.amt, { color: '#ffcf6e', size: 20, life: 1.3 });
+        R.addFloat(wx, wy - 4, 'КРИТ +' + r.amt, { size: 24, life: 1.3 });
         G.Audio.crit();
       } else {
-        R.addFloat(wx, wy, '+' + r.amt, { size: 15 });
+        R.addFloat(wx, wy, '+' + r.amt, { size: 18 });
         G.Audio.click();
       }
       for (let k = 0; k < (r.crit ? 14 : 5); k++) {
-        R.sparks.push({ x: wx + (Math.random() * 8 - 4), y: wy + (Math.random() * 8 - 4), t: 0, life: 0.4 + Math.random() * 0.4, vy: -10 - Math.random() * 20, c: r.crit ? '#ffcf6e' : '#f2efe6' });
+        R.sparks.push({ x: wx + (Math.random() * 8 - 4), y: wy + (Math.random() * 8 - 4), t: 0, life: 0.4 + Math.random() * 0.4, vy: -10 - Math.random() * 20, c: '#f2f0ea' });
       }
       return;
     }
     const tool = R.tool;
-    const err = (msg) => { R.addFloat(wx, wy, msg, { color: '#e08a80', size: 12, life: 1.6 }); G.Audio.error(); };
+    const err = (msg) => { R.addFloat(wx, wy, msg, { color: '#ee7a72', size: 14, life: 1.8 }); G.Audio.error(); };
     if (tool === 'hand') {
       const k = w.nodeAt[i];
       if (k >= 0) {
         const r = g.toggleNode(k);
         if (!r.ok) return err(r.reason + ' — позовите жителя или постройте дом');
-        R.addFloat(x * TS + 8, y * TS, r.on ? 'житель за работой' : 'житель свободен', { size: 11, color: r.on ? '#f2efe6' : '#8a8fa8' });
+        R.addFloat(x * TS + 8, y * TS, r.on ? 'житель за работой' : 'житель свободен', { size: 13, color: r.on ? '#f2f0ea' : '#9a9893' });
         r.on ? G.Audio.assign() : G.Audio.unassign();
         return;
       }
@@ -118,7 +119,7 @@
       if (b && G.BUILDINGS[b.t].worker) {
         const r = g.toggleBuilding(i);
         if (!r.ok) return err(r.reason);
-        R.addFloat(x * TS + 8, y * TS, r.on ? 'рабочий на месте' : 'рабочий свободен', { size: 11, color: r.on ? '#f2efe6' : '#8a8fa8' });
+        R.addFloat(x * TS + 8, y * TS, r.on ? 'рабочий на месте' : 'рабочий свободен', { size: 13, color: r.on ? '#f2f0ea' : '#9a9893' });
         r.on ? G.Audio.assign() : G.Audio.unassign();
       }
       return;
@@ -140,7 +141,7 @@
 
   function puff(x, y) {
     for (let k = 0; k < 10; k++) {
-      R.sparks.push({ x: x * TS + Math.random() * TS, y: y * TS + 10 + Math.random() * 6, t: 0, life: 0.5 + Math.random() * 0.4, vy: -4 - Math.random() * 8, c: '#7c7c88' });
+      R.sparks.push({ x: x * TS + Math.random() * TS, y: y * TS + 10 + Math.random() * 6, t: 0, life: 0.5 + Math.random() * 0.4, vy: -4 - Math.random() * 8, c: '#9a9893' });
     }
   }
 

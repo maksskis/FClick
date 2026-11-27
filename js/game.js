@@ -3,6 +3,7 @@
   const G = (window.G = window.G || {});
   const B = G.BAL;
   const SAVE_KEY = 'fclick_save_v1';
+  const SAVE_V = 2; // v2: мелкие области и редкие ресурсы — старый остров не совместим
 
   // --- простая шина событий
   const handlers = {};
@@ -58,11 +59,11 @@
     },
     fogDensity() { return 1 + B.islandGrowth * this.s.prestige.islands; },
     explorable(rid) {
-      if (this.s.revealed[rid]) return false;
+      if (rid < 0 || this.s.revealed[rid]) return false;
       for (const n of this.w.regions[rid].neighbors) if (this.s.revealed[n]) return true;
       return false;
     },
-    isRevealedTile(i) { return this.s.revealed[this.w.region[i]]; },
+    isRevealedTile(i) { const r = this.w.region[i]; return r >= 0 && !!this.s.revealed[r]; },
     prestigeGain() {
       const mult = 1 + 0.1 * this.skill('legacy') + G.BUILDINGS.obelisk.prestige * this.obelisks;
       return Math.max(1, Math.floor((Math.pow(this.s.pop, 1.5) / 10) * mult));
@@ -85,7 +86,7 @@
     // ---------- новый остров / загрузка
     freshState() {
       return {
-        v: 1, seed: 0, phase: 'play', nextSeed: 0,
+        v: SAVE_V, seed: 0, phase: 'play', nextSeed: 0,
         res: { wood: 0, stone: 0, gold: 0, food: 0, planks: 0, blocks: 0, meals: 0, ingots: 0 },
         pop: B.startPop, revealed: [], progress: [], bld: [], roads: [], nodeW: [],
         pick: 0, target: -1, colonized: false,
@@ -171,8 +172,15 @@
         s.prestige = Object.assign(this.freshState().prestige, data.prestige || {});
         s.opts = Object.assign(this.freshState().opts, data.opts || {});
         this.s = s;
+        const fresh = () => {
+          // остров из старой версии не подходит — престиж и навыки сохраняем, остров новый
+          s.v = SAVE_V;
+          this.newIsland(this.randomSeed());
+          return true;
+        };
+        if (data.v !== SAVE_V) return fresh();
         this.w = G.generateWorld(s.seed);
-        if (s.revealed.length !== this.w.regions.length) throw new Error('bad save');
+        if (s.revealed.length !== this.w.regions.length) return fresh();
         this.buildRuntime();
         this.spawnPeople();
         return true;
