@@ -37,48 +37,59 @@
     gold: { name: 'Золотая жила', res: 'gold', rate: 0.15, desc: 'Блестящая жила в скале. Житель добывает золото.' },
     berry: { name: 'Ягодник', res: 'food', rate: 0.6, desc: 'Кусты с ягодами. Житель собирает еду.' },
     fish: { name: 'Рыбное место', res: 'food', rate: 0.75, desc: 'Здесь водится рыба. Житель рыбачит с берега.' },
+    cave: { name: 'Катакомбы', cave: true, desc: 'Тёмный ход в скалу. Отправьте жителя на разведку: он вернётся с добычей или не вернётся вовсе.' },
   };
+
+  // Главное здание: улучшается кнопкой слева внизу. Каждый уровень даёт места и открывает постройки
+  G.HALL = [
+    { name: 'Палатка', cap: 3 },
+    { name: 'Хижина', cap: 5, cost: { wood: 20, stone: 10 } },
+    { name: 'Дом старосты', cap: 8, cost: { wood: 200, stone: 120, planks: 20 } },
+    { name: 'Ратуша', cap: 12, cost: { wood: 1500, stone: 1000, planks: 200, blocks: 150 } },
+    { name: 'Цитадель', cap: 18, cost: { planks: 2000, blocks: 1500, ingots: 150, gold: 400 } },
+  ];
+  G.roman = (n) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][n] || String(n);
 
   // Здания. near — рядом (в радиусе 2 клеток) должна быть точка одного из типов
   G.BUILD_ORDER = ['road', 'house', 'sawmill', 'mason', 'kitchen', 'mine', 'manor', 'tower', 'obelisk'];
   G.BUILDINGS = {
-    hall: { name: 'Ратуша', cap: 3, desc: 'Сердце поселения. Дороги, ведущие к ратуше, ускоряют добычу.' },
-    road: { name: 'Дорога', cost: { stone: 2 }, desc: 'Выберите начало и конец — дорога проложится по кратчайшему пути. Цена за клетку. Точки и здания у дороги от ратуши работают быстрее.' },
-    house: { name: 'Дом', cost: { wood: 15, stone: 5 }, cap: 2, desc: 'Жильё для новых жителей.' },
+    hall: { name: 'Главное здание', desc: 'Отсюда всё начинается. Улучшайте его кнопкой слева внизу. Дороги ведут от него к постройкам.' },
+    road: { name: 'Дорога', lvl: 1, cost: { stone: 2 }, desc: 'Протяните или кликните начало и конец — дорога проложится по кратчайшему пути. Без дороги к главному зданию постройки не работают.' },
+    house: { name: 'Дом', lvl: 1, cost: { wood: 15, stone: 5 }, cap: 2, desc: 'Жильё для новых жителей. Места появятся, когда к дому проведут дорогу.' },
     sawmill: {
-      name: 'Лесопилка', cost: { wood: 20, stone: 10 }, near: ['tree'], worker: true,
+      name: 'Лесопилка', lvl: 2, cost: { wood: 20, stone: 10 }, near: ['tree'], worker: true,
       input: { wood: 2 }, output: { planks: 1 }, time: 2.5,
       desc: 'Перерабатывает дерево в доски. Ставится рядом с рощей.',
     },
     mason: {
-      name: 'Каменотёс', cost: { wood: 20, stone: 15 }, near: ['stone'], worker: true,
+      name: 'Каменотёс', lvl: 2, cost: { wood: 20, stone: 15 }, near: ['stone'], worker: true,
       input: { stone: 2 }, output: { blocks: 1 }, time: 3,
       desc: 'Тешет камень в блоки. Ставится рядом с каменной глыбой.',
     },
     kitchen: {
-      name: 'Кухня', cost: { wood: 25, stone: 10 }, near: ['berry', 'fish'], worker: true,
+      name: 'Кухня', lvl: 2, cost: { wood: 25, stone: 10 }, near: ['berry', 'fish'], worker: true,
       input: { food: 2 }, output: { meals: 1 }, time: 2.5,
       desc: 'Готовит обеды из еды. Ставится рядом с ягодником или рыбным местом.',
     },
     mine: {
-      name: 'Шахта', cost: { wood: 30, stone: 25 }, near: ['gold'], worker: true,
+      name: 'Шахта', lvl: 3, cost: { wood: 30, stone: 25 }, near: ['gold'], worker: true,
       input: { gold: 2 }, output: { ingots: 1 }, time: 4,
       desc: 'Переплавляет золото в слитки. Ставится рядом с золотой жилой.',
     },
-    manor: { name: 'Усадьба', cost: { planks: 10, blocks: 8, meals: 5 }, cap: 5, desc: 'Большой каменный дом.' },
+    manor: { name: 'Усадьба', lvl: 3, cost: { planks: 10, blocks: 8, meals: 5 }, cap: 5, desc: 'Большой каменный дом. Нужна дорога.' },
     tower: {
-      name: 'Башня разведки', cost: { planks: 15, blocks: 15, ingots: 5 }, autoclick: 1,
-      desc: 'Дозорные сами разведывают туман: +1 клик в секунду.',
+      name: 'Башня разведки', lvl: 4, cost: { planks: 15, blocks: 15, ingots: 5 }, autoclick: 1,
+      desc: 'Дозорные сами разведывают туман: +1 клик в секунду. Нужна дорога.',
     },
     obelisk: {
-      name: 'Обелиск', cost: { blocks: 25, ingots: 10, gold: 20 }, prestige: 0.15,
-      desc: 'Память о колонии: +15% очков престижа при отплытии.',
+      name: 'Обелиск', lvl: 5, cost: { blocks: 25, ingots: 10, gold: 20 }, prestige: 0.15,
+      desc: 'Память о колонии: +15% очков престижа при отплытии. Нужна дорога.',
     },
   };
 
   // Баланс
   G.BAL = {
-    startRes: { wood: 30, stone: 20, food: 20 },
+    startRes: { wood: 30, stone: 20, food: 30 },
     startPop: 2,
     callBase: 10,
     callGrowth: 1.13,
@@ -90,6 +101,9 @@
     roadBonus: 0.25,
     fedBonus: 0.5,
     mealPerWorker: 0.025,
+    foodPerResident: 0.04, // каждый житель ест еду
+    hungerMult: 0.5, // без еды все работают вдвое медленнее
+    arrivalTime: 30, // секунд на прибытие одного жителя
     critMult: 5,
     pickBase: 8,
     pickGrowth: 2,
@@ -123,7 +137,7 @@
     masters: { name: 'Мастера', icon: 'planks', max: 5, base: 3, step: 1, pos: [1.9, -1.9], links: [],
       desc: '+20% к скорости переработки за уровень.' },
 
-    settle: { name: 'Гостеприимство', icon: 'person', max: 5, base: 1, step: 1, pos: [0, 1.15], links: ['spacious', 'carpenter'],
+    settle: { name: 'Гостеприимство', icon: 'person', max: 5, base: 1, step: 1, pos: [0, 1.15], links: ['spacious', 'carpenter', 'boats'],
       desc: '−8% к стоимости жителей за уровень.' },
     spacious: { name: 'Просторные дома', icon: 'house', max: 3, base: 2, step: 2, pos: [-0.85, 2], links: ['pioneers', 'stock'],
       desc: '+1 место в каждом доме (+2 в усадьбе) за уровень.' },
@@ -131,6 +145,8 @@
       desc: '−8% к стоимости зданий за уровень.' },
     roads: { name: 'Дорожник', icon: 'road', max: 5, base: 2, step: 1, pos: [1.4, 2.9], links: [],
       desc: '+10% к бонусу дорог за уровень.' },
+    boats: { name: 'Быстрые лодки', icon: 'ship', max: 5, base: 1, step: 1, pos: [0, 2.45], links: [],
+      desc: 'Новые жители приплывают на 15% быстрее за уровень.' },
     pioneers: { name: 'Первопроходцы', icon: 'person', max: 3, base: 3, step: 2, pos: [-1.4, 2.9], links: [],
       desc: '+1 житель в начале каждого нового острова за уровень.' },
 

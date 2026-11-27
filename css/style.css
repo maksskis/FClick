@@ -63,6 +63,8 @@ body[data-tool="hand"] #world { cursor: pointer; }
 .chip .rate { font-size: 13px; color: var(--dim); }
 .chip .rate.neg { color: var(--bad); }
 .chip.product { background: var(--panel2); }
+.chip .sub { font-size: 14px; color: var(--text2); }
+.chip .sub:empty { display: none; }
 .chip.spent { animation: spent .6s steps(2); }
 @keyframes spent { 50% { background: #3a1e1c; box-shadow: 0 -2px 0 0 var(--bad), 0 2px 0 0 var(--bad), -2px 0 0 0 var(--bad), 2px 0 0 0 var(--bad); } }
 
@@ -86,13 +88,13 @@ body[data-tool="hand"] #world { cursor: pointer; }
 /* ---------- панель построек */
 #toolbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  display: flex; align-items: flex-end; justify-content: center; gap: 20px; flex-wrap: wrap;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: nowrap;
   padding: 18px 14px calc(12px + env(safe-area-inset-bottom));
   background: linear-gradient(to top, rgba(10,10,10,0.96), rgba(10,10,10,0.75) 70%, rgba(10,10,10,0));
   pointer-events: none;
 }
 #toolbar > * { pointer-events: auto; }
-#tools { display: flex; gap: 10px; overflow-x: auto; padding: 4px; max-width: 100%; scrollbar-width: none; }
+#tools { display: flex; gap: 10px; overflow-x: auto; padding: 4px; max-width: 100%; min-width: 0; flex: 0 1 auto; scrollbar-width: none; }
 #tools::-webkit-scrollbar { display: none; }
 .tool {
   position: relative; border: 0; width: 60px; height: 60px; flex: 0 0 auto;
@@ -104,8 +106,28 @@ body[data-tool="hand"] #world { cursor: pointer; }
 .tool.active { background: #262625; box-shadow: 0 -2px 0 0 var(--text), 0 2px 0 0 var(--text), -2px 0 0 0 var(--text), 2px 0 0 0 var(--text); }
 .tool.poor img { opacity: .35; filter: grayscale(1); }
 .tool.special { background: var(--panel2); }
-.actions { display: flex; gap: 12px; padding: 4px; }
-.btn.action { height: 60px; padding: 4px 14px 4px 50px; flex-direction: column; justify-content: center; gap: 1px; align-items: flex-start; position: relative; }
+.tool .req { position: absolute; left: 4px; top: 2px; font-size: 12px; font-weight: 700; color: var(--text2); }
+.tool.locked img { opacity: .18; filter: grayscale(1); }
+.actions { display: flex; gap: 12px; padding: 4px; flex: 0 0 auto; }
+.btn.action { width: 190px; height: 60px; padding: 4px 14px 4px 50px; flex-direction: column; justify-content: center; gap: 1px; align-items: flex-start; position: relative; overflow: hidden; }
+#btn-call .q { font-size: 12px; color: var(--text2); display: none; }
+#btn-call.queue .q { display: block; }
+#btn-call .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: transparent; }
+#btn-call .bar i { display: block; height: 100%; width: 0; background: var(--text); }
+
+/* улучшение главного здания: такой же ширины, как «Позвать», и вдвое выше */
+.btn.upgrade {
+  flex: 0 0 auto; width: 190px; height: 120px; margin: 4px;
+  display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 2px 8px;
+  padding: 10px 12px; text-align: left;
+}
+.btn.upgrade .rn { font-size: 34px; font-weight: 700; line-height: 1; letter-spacing: 1px; }
+.btn.upgrade .hs { width: 32px; height: 32px; image-rendering: pixelated; }
+.btn.upgrade .nm, .btn.upgrade .ds, .btn.upgrade .cs { grid-column: 1 / -1; }
+.btn.upgrade .nm { font-size: 16px; font-weight: 700; margin-top: 4px; }
+.btn.upgrade .ds { font-size: 12px; color: var(--dim); font-weight: 400; }
+.btn.upgrade .cs { font-size: 13px; display: flex; flex-wrap: wrap; gap: 0 2px; margin-top: 2px; }
+.btn.upgrade.poor .rn, .btn.upgrade.poor .nm { color: var(--text2); }
 .btn.action > img.ic { position: absolute; left: 12px; top: 14px; width: 32px; height: 32px; }
 .btn.action .lbl { font-size: 16px; font-weight: 700; }
 .btn.action .c { font-size: 14px; color: var(--text2); display: inline-flex; align-items: center; gap: 4px; }
@@ -115,7 +137,7 @@ body[data-tool="hand"] #world { cursor: pointer; }
 .btn.action.poor .c { color: var(--dim); }
 
 #map-ctrl {
-  position: fixed; right: 14px; bottom: 110px; z-index: 9;
+  position: fixed; right: 14px; bottom: 112px; z-index: 9;
   display: flex; flex-direction: column; gap: 10px;
 }
 
@@ -137,6 +159,10 @@ body[data-tool="hand"] #world { cursor: pointer; }
 #tooltip .hint.bad { color: var(--bad); }
 #tooltip .region { font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 4px; font-weight: 500; }
 .cost { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; font-weight: 500; }
+#tooltip .flows { margin-top: 7px; }
+#tooltip .flows .ft { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 2px; }
+#tooltip .flow { display: flex; justify-content: space-between; gap: 18px; }
+#tooltip .flow.out b { color: var(--bad); }
 .cost.bad { color: var(--bad); }
 
 /* ---------- тосты */
@@ -217,10 +243,16 @@ body[data-tool="hand"] #world { cursor: pointer; }
   .chip { padding: 3px 8px; min-height: 32px; gap: 6px; }
   .chip img.ic { width: 20px; height: 20px; }
   .chip .v { font-size: 15px; }
-  .chip .rate { display: none; }
+  .chip .rate, .chip .sub { display: none; }
   .btn.small { min-height: 32px; }
-  #toolbar { gap: 10px; padding: 12px 8px calc(8px + env(safe-area-inset-bottom)); }
-  #tools { justify-content: flex-start; }
+  #toolbar { gap: 8px; padding: 12px 8px calc(8px + env(safe-area-inset-bottom)); flex-wrap: wrap; justify-content: center; }
+  #tools { justify-content: flex-start; order: -1; flex-basis: 100%; }
+  .btn.upgrade { width: auto; height: 52px; margin: 4px; padding: 4px 10px; grid-template-columns: auto auto; align-content: center; gap: 0 8px; }
+  .btn.upgrade .rn { font-size: 22px; grid-row: 1 / 3; align-self: center; }
+  .btn.upgrade .hs, .btn.upgrade .ds { display: none; }
+  .btn.upgrade .nm { grid-column: 2; margin: 0; font-size: 14px; }
+  .btn.upgrade .cs { grid-column: 2; font-size: 12px; }
+  .btn.action { width: auto; min-width: 120px; }
   .tool { width: 52px; height: 52px; }
   .tool img { width: 32px; height: 32px; }
   .tool .key { display: none; }

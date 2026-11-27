@@ -9,7 +9,7 @@
     b: '#9a6a44', B: '#6a4528', n: '#3a2616', p: '#e8d8b0', P: '#b09a70',
     r: '#ee5a52', R: '#a8312c', y: '#ffd04a', Y: '#c08a1e',
     t: '#c9d3df', s: '#8d98a6', S: '#5a6472',
-    u: '#6fb0ee', U: '#2f6aa8', c: '#d8e8f4', o: '#ff9a3c', l: '#ffcf6e',
+    u: '#6fb0ee', U: '#2f6aa8', c: '#d8e8f4', o: '#ff9a3c', l: '#ffcf6e', v: '#a98ae6',
   };
   G.PAL = PAL;
 
@@ -112,7 +112,7 @@
   ];
 
   // ---------- постройки (белые и серые)
-  S.hall = [
+  S.hall3 = [
     '..........d.....',
     '..........dwwwk.',
     '..........dwwwk.',
@@ -128,6 +128,102 @@
     '.kwwwwwkDkwwwwk.',
     '.kWWWWWkDkWWWWk.',
     '.kkkkkkkkkkkkkk.',
+    '................',
+  ];
+
+  // уровни главного здания: I палатка, II хижина, III дом старосты, IV ратуша, V цитадель
+  S.hall1 = [
+    '................',
+    '................',
+    '................',
+    '.......dd.......',
+    '.......kk.......',
+    '......kwWk......',
+    '.....kwwWWk.....',
+    '....kwwwWWWk....',
+    '...kwwwwWWWWk...',
+    '..kwwwwkkWWWWk..',
+    '.kwwwwkkkkWWWWk.',
+    'kwwwwkkkkkkWWWWk',
+    'kkkkkkkkkkkkkkkk',
+    '................',
+    '................',
+    '................',
+  ];
+
+  S.hall2 = [
+    '................',
+    '................',
+    '................',
+    '................',
+    '......kkkk......',
+    '.....kggggk.....',
+    '....kggggggk....',
+    '...kggggggggk...',
+    '..kkkkkkkkkkkk..',
+    '...kWgWWgWWgk...',
+    '...kWgkkgWWgk...',
+    '...kWgkkgWdgk...',
+    '...kWgWWgWdgk...',
+    '...kkkkkkkkkk...',
+    '................',
+    '................',
+  ];
+
+  S.hall4 = [
+    '.......d........',
+    '.......dww......',
+    '......kkkk......',
+    '.....kwwwWk.....',
+    '.....kwkkWk.....',
+    '..kkkkwkkWkkkk..',
+    '.kggggwwwWggggk.',
+    'kggggkkkkkkggggk',
+    'kkkkkkkkkkkkkkkk',
+    '.kwwwwwwwwwwwwk.',
+    '.kwkkwkkkkwkkwk.',
+    '.kwkkwkDDkwkkwk.',
+    '.kwwwwkDDkwwwwk.',
+    '.kWWWWkDDkWWWWk.',
+    '.kkkkkkkkkkkkkk.',
+    '................',
+  ];
+
+  S.hall5 = [
+    '................',
+    '.......d........',
+    '.......dww......',
+    '.k.k.k.d.k.k.k..',
+    '.kkkkkkkkkkkkk..',
+    '.kwwwwwwwwwwWk..',
+    '.kwkkwwwwwkkWk..',
+    '.kwkkwwwwwkkWk..',
+    '.kwwwwkkkwwwWk..',
+    'kkkkkkkkkkkkkkk.',
+    'kwWwWwkDkwWwWWk.',
+    'kwWwWwkDkwWwWWk.',
+    'kwwwwwkDkwwwwWk.',
+    'kWWWWWkDkWWWWWk.',
+    'kkkkkkkkkkkkkkk.',
+    '................',
+  ];
+
+  S.node_cave = [
+    '................',
+    '................',
+    '................',
+    '......kkkk......',
+    '....kkddddkk....',
+    '...kdggddgddk...',
+    '..kdggdddddgdk..',
+    '..kgddkkkkddgk..',
+    '.kgddkkkkkkddgk.',
+    '.kgdkkkvvkkkdgk.',
+    'kgddkkvkkvkkdddk',
+    'kgddkkkkkkkkdgdk',
+    'kddDkkkkkkkkDddk',
+    'kkkkkkkkkkkkkkkk',
+    '................',
     '................',
   ];
 
@@ -531,6 +627,26 @@
     '........',
     '...w....',
   ];
+  // значок «здесь кто-то есть» — квадратное личико
+  S.mk_face = [
+    'kkkkkkk',
+    'kwwwwwk',
+    'kwkwkwk',
+    'kwwwwwk',
+    'kwkkkwk',
+    'kwwwwwk',
+    'kkkkkkk',
+  ];
+  // значок «нет дороги»
+  S.mk_noroad = [
+    'kkkkkkk',
+    'krkkkrk',
+    'kkrkrkk',
+    'kkkrkkk',
+    'kkrkrkk',
+    'krkkkrk',
+    'kkkkkkk',
+  ];
   S.ic_alert = [
     '..kkk...',
     '..kok...',
@@ -574,9 +690,9 @@
   G.ICON_URL = {};
 
   G.initSprites = function () {
-    for (const k in S) G.SPR[k] = fromRows(S[k], k.startsWith('ic_') ? 8 : 16);
+    for (const k in S) G.SPR[k] = fromRows(S[k], k.startsWith('ic_') ? 8 : k.startsWith('mk_') ? 7 : 16);
     for (const k in G.SPR) {
-      if (k.startsWith('ic_') || k.startsWith('tool_') || G.BUILDINGS[k] || k.startsWith('node_')) {
+      if (k.startsWith('ic_') || k.startsWith('tool_') || G.BUILDINGS[k] || k.startsWith('node_') || k.startsWith('hall')) {
         G.ICON_URL[k] = G.SPR[k].toDataURL();
       }
     }

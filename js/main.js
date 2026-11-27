@@ -26,6 +26,36 @@
       G.UI.toast(`Открыта область «${reg.name}»${found.length ? ': ' + found.join(', ') : ''}${auto ? ' (дозорные)' : ''}`);
     });
     G.on('tile', (i) => R.redrawTile(i));
+    const ic = (n) => `<img class="ic" src="${G.ICON_URL[n]}">`;
+    G.on('arrived', () => {
+      if (G.offline) return;
+      G.Audio.coin();
+      G.UI.toast(`${ic('ic_person')} Новый житель прибыл на остров`);
+    });
+    G.on('hunger', (on) => {
+      if (on && !G.offline) G.UI.toast(`${ic('ic_food')} Еда кончилась: жители голодают и работают вдвое медленнее`, 'bad');
+    });
+    G.on('hallUp', (lvl) => {
+      const g = G.Game, w = g.w, un = g.unlocksAt(lvl).map((t) => G.BUILDINGS[t].name.toLowerCase());
+      G.Audio.reveal();
+      puff(w.hallX, w.hallY);
+      G.UI.toast(`Главное здание: ${g.hallName()} ${G.roman(lvl)}${un.length ? '. Открыто: ' + un.join(', ') : ''}`);
+    });
+    G.on('expedition', (e) => {
+      const n = G.Game.w.nodes[e.k];
+      if (!G.offline) {
+        if (e.ok) {
+          const parts = Object.keys(e.loot).map((r) => `${ic('ic_' + r)}+${e.loot[r]}`).join(' ');
+          G.Audio.coin();
+          G.UI.toast(`Житель вернулся из катакомб: ${parts}${e.relic ? ` и реликвию: +1 ${ic('ic_star')}` : ''}`);
+        } else {
+          G.Audio.error();
+          G.UI.toast(`${ic('ic_person')} Житель не вернулся из катакомб…`, 'bad');
+        }
+      }
+      if (e.ok) R.addFloat(n.x * TS + 8, n.y * TS, '', { parts: Object.keys(e.loot).map((r) => ({ icon: 'ic_' + r, text: '+' + e.loot[r] })), size: 17, life: 2 });
+      else R.addFloat(n.x * TS + 8, n.y * TS, 'не вернулся', { size: 17, color: '#ee7a72', life: 2 });
+    });
     G.on('colonized', () => setTimeout(() => G.UI.askVoyage(true), 900));
 
     G.Game.s = G.Game.freshState();
@@ -73,7 +103,9 @@
     const secs = Math.min(7200, Math.floor((Date.now() - (g.s.savedAt || Date.now())) / 1000));
     if (secs < 30) return;
     const before = Object.assign({}, g.s.res);
+    G.offline = true;
     for (let k = 0; k < secs; k++) g.update(1);
+    G.offline = false;
     const parts = [];
     for (const r of G.RES_ORDER) {
       const d = Math.floor(g.s.res[r] - before[r]);
@@ -105,13 +137,14 @@
       return;
     }
     const tool = R.tool;
-    const err = (msg) => { R.addFloat(wx, wy, msg, { color: '#ee7a72', size: 14, life: 1.8 }); G.Audio.error(); };
+    const err = (msg) => { R.addFloat(wx, wy, msg, { color: '#ee7a72', size: 16, life: 1.8 }); G.Audio.error(); };
     if (tool === 'hand') {
       const k = w.nodeAt[i];
       if (k >= 0) {
         const r = g.toggleNode(k);
-        if (!r.ok) return err(r.reason + ' — позовите жителя или постройте дом');
-        R.addFloat(x * TS + 8, y * TS, r.on ? 'житель за работой' : 'житель свободен', { size: 13, color: r.on ? '#f2f0ea' : '#9a9893' });
+        if (!r.ok) return err(r.reason);
+        const label = w.nodes[k].type === 'cave' ? 'ушёл в катакомбы' : r.on ? 'на работе' : 'свободен';
+        R.addFloat(x * TS + 8, y * TS - 2, '', { parts: [{ icon: 'ic_person', text: (r.on ? '+ ' : '− ') + label }], size: 18, color: r.on ? '#f2f0ea' : '#bdbab2', life: 1.4 });
         r.on ? G.Audio.assign() : G.Audio.unassign();
         return;
       }
@@ -119,7 +152,7 @@
       if (b && G.BUILDINGS[b.t].worker) {
         const r = g.toggleBuilding(i);
         if (!r.ok) return err(r.reason);
-        R.addFloat(x * TS + 8, y * TS, r.on ? 'рабочий на месте' : 'рабочий свободен', { size: 13, color: r.on ? '#f2f0ea' : '#9a9893' });
+        R.addFloat(x * TS + 8, y * TS - 2, '', { parts: [{ icon: 'ic_person', text: r.on ? '+ на работе' : '− свободен' }], size: 18, color: r.on ? '#f2f0ea' : '#bdbab2', life: 1.4 });
         r.on ? G.Audio.assign() : G.Audio.unassign();
       }
       return;
@@ -142,17 +175,24 @@
     }
   }
 
-  // Дорога: первый клик — начало, второй — конец; путь прокладывается сам, потом вопрос «Строить?»
+  // Дорога: клик по началу и концу или протянуть от начала до конца; путь прокладывается сам, потом вопрос «Строить?»
   function roadClick(i, err) {
-    const g = G.Game, w = g.w;
     if (R.roadPending) return;
-    if (R.roadStart < 0) {
-      if (!g.roadEndOk(i)) return err('Отсюда дорогу не начать');
-      R.roadStart = i;
-      R.roadPreview = null;
-      G.Audio.tick();
-      return;
-    }
+    if (R.roadStart < 0) return roadBegin(i, err);
+    roadFinish(i, err);
+  }
+
+  function roadBegin(i, err) {
+    if (!G.Game.roadEndOk(i)) { if (err) err('Отсюда дорогу не начать'); return false; }
+    R.roadStart = i;
+    R.roadPreview = null;
+    R.roadPreviewKey = '';
+    G.Audio.tick();
+    return true;
+  }
+
+  function roadFinish(i, err) {
+    const g = G.Game, w = g.w;
     const res = g.findRoad(R.roadStart, i);
     if (!res) return err('Сюда дорогу не проложить');
     if (!res.pave.length) { cancelRoad(); return err('Дорога здесь уже есть'); }
@@ -207,6 +247,16 @@
         return;
       }
       drag = { x: e.clientX, y: e.clientY, cx: R.cam.x, cy: R.cam.y, moved: false, button: e.button, type: e.pointerType };
+      // инструмент «дорога»: зажали на подходящей клетке — тянем дорогу, иначе двигаем карту
+      if (R.tool === 'road' && e.button === 0 && !R.roadPending) {
+        const w = G.Game.w;
+        const [tx, ty] = R.screenToTile(e.clientX, e.clientY);
+        const i = ty * w.W + tx;
+        if (tx >= 0 && ty >= 0 && tx < w.W && ty < w.H && G.Game.roadEndOk(i)) {
+          drag.road = true;
+          if (R.roadStart < 0) { roadBegin(i); drag.setStart = true; }
+        }
+      }
     });
 
     canvas.addEventListener('pointermove', (e) => {
@@ -227,7 +277,7 @@
       if (drag) {
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
         if (!drag.moved && Math.hypot(dx, dy) > (drag.type === 'touch' ? 10 : 6)) drag.moved = true;
-        if (drag.moved) {
+        if (drag.moved && !drag.road) {
           R.cam.x = drag.cx - dx / R.cam.zoom;
           R.cam.y = drag.cy - dy / R.cam.zoom;
           R.clampCam();
@@ -247,6 +297,19 @@
         if (R.roadStart >= 0 && !R.roadPending) cancelRoad();
         else if (R.tool !== 'hand') G.UI.setTool('hand');
       }
+      if (drag && drag.road && drag.moved && e.type === 'pointerup') {
+        // протянули дорогу: конец там, где отпустили
+        const w = G.Game.w;
+        const [tx, ty] = R.screenToTile(e.clientX, e.clientY);
+        const [wx, wy] = R.screenToWorld(e.clientX, e.clientY);
+        const i = ty * w.W + tx;
+        const err = (msg) => { R.addFloat(wx, wy, msg, { color: '#ee7a72', size: 16, life: 1.8 }); G.Audio.error(); cancelRoad(); };
+        if (tx < 0 || ty < 0 || tx >= w.W || ty >= w.H || i === R.roadStart) cancelRoad();
+        else roadFinish(i, err);
+        drag = null;
+        return;
+      }
+      if (drag && drag.setStart && !drag.moved) { drag = null; return; } // начало выбрано — ждём второй клик
       if (drag && !drag.moved && e.type === 'pointerup' && drag.button === 0) {
         const [tx, ty] = R.screenToTile(e.clientX, e.clientY);
         clickTile(tx, ty, e.clientX, e.clientY);

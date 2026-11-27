@@ -332,6 +332,18 @@
       }
     }
 
+    // катакомбы: 2–3 входа в скалах, далеко от старта (последними — индексы прочих точек не меняются)
+    {
+      let left = 2 + (rnd() < 0.5 ? 1 : 0);
+      const far = (i) => cheb(i, hx, hy) > 7;
+      for (const spacing of [5, 3, 1]) {
+        for (const pred of [(i) => tiles[i] === T.MOUNTAIN || tiles[i] === T.HILL, (i) => land[i]]) {
+          if (left <= 0) break;
+          left -= place(allOf((i) => far(i) && pred(i)), 'cave', left, spacing);
+        }
+      }
+    }
+
     // место для работника у рыбного места — соседняя клетка суши
     for (const n of nodes) {
       if (n.type !== 'fish') continue;

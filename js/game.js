@@ -17,7 +17,8 @@
     s: null, // сохраняемое состояние
     roads: null, roadConn: null, bldAt: new Map(), nodeW: null,
     cap: 0, workers: 0, towers: 0, obelisks: 0,
-    rates: {}, acc: {}, accT: 0, fed: 0, fedNow: false,
+    rates: {}, acc: {}, accT: 0, fed: 0, fedNow: false, hungry: false,
+    flows: {}, flowAcc: {}, // разбивка доходов и расходов по источникам
     people: [],
 
     // ---------- навыки и множители
@@ -29,9 +30,12 @@
     prodMult(res) { return (1 + 0.1 * this.skill('prod')) * (1 + 0.25 * this.skill(RES_SKILL[res])); },
     processMult() { return 1 + 0.2 * this.skill('masters'); },
     roadBonus() { return B.roadBonus + 0.1 * this.skill('roads'); },
-    fedMult() { return this.fedNow ? 1 + B.fedBonus : 1; },
+    fedMult() { return (this.fedNow ? 1 + B.fedBonus : 1) * (this.hungry ? B.hungerMult : 1); },
+    hallDef(lvl) { return G.HALL[(lvl || this.s.hallLvl) - 1]; },
+    hallName() { return this.hallDef().name; },
+    arrivalTime() { return B.arrivalTime * (1 - 0.15 * this.skill('boats')); },
     capOf(t) {
-      if (t === 'hall') return G.BUILDINGS.hall.cap;
+      if (t === 'hall') return this.hallDef().cap + this.skill('pioneers');
       if (t === 'house') return G.BUILDINGS.house.cap + this.skill('spacious');
       if (t === 'manor') return G.BUILDINGS.manor.cap + 2 * this.skill('spacious');
       return 0;
@@ -46,7 +50,8 @@
     },
     callCost() {
       const k = 1 - 0.08 * this.skill('settle');
-      return Math.ceil(B.callBase * Math.pow(B.callGrowth, Math.max(0, this.s.pop - B.startPop)) * k);
+      const n = this.s.pop + this.s.queue.length;
+      return Math.ceil(B.callBase * Math.pow(B.callGrowth, Math.max(0, n - B.startPop)) * k);
     },
     pickCost() { return Math.ceil(B.pickBase * Math.pow(B.pickGrowth, this.s.pick)); },
     get idle() { return this.s.pop - this.workers; },
@@ -66,7 +71,7 @@
     isRevealedTile(i) { const r = this.w.region[i]; return r >= 0 && !!this.s.revealed[r]; },
     prestigeGain() {
       const mult = 1 + 0.1 * this.skill('legacy') + G.BUILDINGS.obelisk.prestige * this.obelisks;
-      return Math.max(1, Math.floor((Math.pow(this.s.pop, 1.5) / 10) * mult));
+      return Math.max(1, Math.floor((Math.pow(this.s.pop, 1.5) / 6) * mult));
     },
 
     canAfford(cost) {
@@ -93,6 +98,7 @@
         res: { wood: 0, stone: 0, gold: 0, food: 0, planks: 0, blocks: 0, meals: 0, ingots: 0 },
         pop: B.startPop, revealed: [], progress: [], bld: [], roads: [], nodeW: [],
         pick: 0, target: -1, colonized: false,
+        hallLvl: 1, queue: [], exp: [], caveDepth: {},
         stats: { clicks: 0, crits: 0, built: 0, called: 0, time: 0 },
         prestige: { points: 0, earned: 0, islands: 0, skills: {} },
         opts: { muted: false },
@@ -121,6 +127,10 @@
       s.pick = 0;
       s.target = -1;
       s.colonized = false;
+      s.hallLvl = 1;
+      s.queue = [];
+      s.exp = [];
+      s.caveDepth = {};
       this.buildRuntime();
       // Попутный ветер: сразу открыть самые дешёвые соседние области
       for (let n = 0; n < this.skill('wind'); n++) {
@@ -138,12 +148,14 @@
 
     buildRuntime() {
       const s = this.s, w = this.w, N = w.W * w.H;
-      this.rates = {}; this.acc = {}; this.accT = 0; this.fed = 0; this.fedNow = false;
+      this.rates = {}; this.acc = {}; this.accT = 0; this.fed = 0; this.fedNow = false; this.hungry = false;
+      this.flows = {}; this.flowAcc = {};
       this.roads = new Uint8Array(N);
       for (const i of s.roads) this.roads[i] = 1;
       this.bldAt = new Map();
       for (const [i, t, wk] of s.bld) this.bldAt.set(i, { t, w: wk ? 1 : 0, stalled: false });
-      this.nodeW = Uint8Array.from(s.nodeW.length === w.nodes.length ? s.nodeW : w.nodes.map(() => 0));
+      this.nodeW = Uint8Array.from(w.nodes.map((n, k) => (n.type !== 'cave' && s.nodeW[k]) ? 1 : 0));
+      s.exp = (s.exp || []).filter((e) => w.nodes[e.k] && w.nodes[e.k].type === 'cave');
       this.recalc();
     },
 
@@ -202,17 +214,7 @@
     // ---------- пересчёт производных величин
     recalc() {
       const w = this.w;
-      let cap = 0, workers = 0, towers = 0, obelisks = 0;
-      for (const [, b] of this.bldAt) {
-        cap += this.capOf(b.t);
-        if (b.w) workers++;
-        if (b.t === 'tower') towers++;
-        if (b.t === 'obelisk') obelisks++;
-      }
-      for (let k = 0; k < this.nodeW.length; k++) if (this.nodeW[k]) workers++;
-      this.cap = cap; this.workers = workers; this.towers = towers; this.obelisks = obelisks;
-
-      // связность дорог с ратушей
+      // связность дорог с главным зданием
       const N = w.W * w.H;
       this.roadConn = new Uint8Array(N);
       const q = [];
@@ -232,6 +234,19 @@
           if (this.roads[j] && !this.roadConn[j]) { this.roadConn[j] = 1; q.push(j); }
         }
       }
+      // постройки работают, только если к ним ведёт дорога от главного здания
+      let cap = 0, workers = 0, towers = 0, obelisks = 0;
+      for (const [i, b] of this.bldAt) {
+        b.on = b.t === 'hall' || this.connected(i);
+        if (b.w) workers++;
+        if (!b.on) continue;
+        cap += this.capOf(b.t);
+        if (b.t === 'tower') towers++;
+        if (b.t === 'obelisk') obelisks++;
+      }
+      for (let k = 0; k < this.nodeW.length; k++) if (this.nodeW[k]) workers++;
+      workers += this.s.exp.length;
+      this.cap = cap; this.workers = workers; this.towers = towers; this.obelisks = obelisks;
     },
 
     connected(i) {
@@ -250,8 +265,16 @@
       return def.rate * this.prodMult(def.res) * (this.connected(n.i) ? 1 + this.roadBonus() : 1) * this.fedMult();
     },
 
-    bldSpeed(i) {
-      return this.processMult() * (this.connected(i) ? 1 + this.roadBonus() : 1) * this.fedMult();
+    bldSpeed() {
+      return this.processMult() * this.fedMult();
+    },
+
+    // учёт потока ресурса по источнику (для подсказок сверху)
+    flow(r, label, amt, n) {
+      const fa = (this.flowAcc[r] = this.flowAcc[r] || {});
+      const e = (fa[label] = fa[label] || { amt: 0, n: 0 });
+      e.amt += amt;
+      e.n = n;
     },
 
     // ---------- экономика
@@ -262,31 +285,62 @@
       const before = {};
       for (const r of G.RES_ORDER) before[r] = s.res[r];
 
+      // жители едят; если еды не хватает — голод, все работают вдвое медленнее
+      const eat = s.pop * B.foodPerResident * dt;
+      const wasHungry = this.hungry;
+      this.hungry = s.res.food < eat;
+      this.flow('food', 'Жители едят', -Math.min(eat, s.res.food), s.pop);
+      s.res.food = Math.max(0, s.res.food - eat);
+      if (this.hungry && !wasHungry) G.emit('hunger', true);
+      if (!this.hungry && wasHungry) G.emit('hunger', false);
+
       // обеды: если хватает — все рабочие сыты
       const need = this.workers * B.mealPerWorker * dt;
       this.fedNow = false;
-      if (this.workers > 0 && s.res.meals >= need) { s.res.meals -= need; this.fedNow = true; }
+      if (this.workers > 0 && s.res.meals >= need) { s.res.meals -= need; this.fedNow = true; this.flow('meals', 'Рабочие едят', -need, this.workers); }
       const kf = 1 - Math.exp(-dt / 4);
       this.fed += ((this.fedNow ? 1 : 0) - this.fed) * kf;
 
       // добыча
       const w = this.w;
+      const nodeCnt = {};
+      for (let k = 0; k < this.nodeW.length; k++) if (this.nodeW[k]) nodeCnt[w.nodes[k].type] = (nodeCnt[w.nodes[k].type] || 0) + 1;
       for (let k = 0; k < this.nodeW.length; k++) {
         if (!this.nodeW[k]) continue;
-        s.res[G.NODES[w.nodes[k].type].res] += this.nodeRate(k) * dt;
+        const t = w.nodes[k].type, r = G.NODES[t].res, a = this.nodeRate(k) * dt;
+        s.res[r] += a;
+        this.flow(r, G.NODES[t].name, a, nodeCnt[t]);
       }
-      // переработка
-      for (const [i, b] of this.bldAt) {
+      // переработка: только у построек с рабочим и дорогой
+      const bCnt = {};
+      for (const [, b] of this.bldAt) if (b.w && b.on && G.BUILDINGS[b.t].input) bCnt[b.t] = (bCnt[b.t] || 0) + 1;
+      for (const [, b] of this.bldAt) {
         const def = G.BUILDINGS[b.t];
         if (!def.input) continue;
-        if (!b.w) { b.stalled = false; continue; }
-        const want = (dt / def.time) * this.bldSpeed(i);
+        if (!b.w || !b.on) { b.stalled = false; continue; }
+        const want = (dt / def.time) * this.bldSpeed();
         let can = want;
         for (const r in def.input) can = Math.min(can, s.res[r] / def.input[r]);
         can = Math.max(0, can);
-        for (const r in def.input) s.res[r] -= def.input[r] * can;
-        for (const r in def.output) s.res[r] += def.output[r] * can;
+        for (const r in def.input) { s.res[r] -= def.input[r] * can; this.flow(r, def.name, -def.input[r] * can, bCnt[b.t]); }
+        for (const r in def.output) { s.res[r] += def.output[r] * can; this.flow(r, def.name, def.output[r] * can, bCnt[b.t]); }
         b.stalled = can < want * 0.95;
+      }
+      // очередь прибывающих жителей: по одному
+      if (s.queue.length) {
+        s.queue[0].t -= dt;
+        if (s.queue[0].t <= 0) {
+          s.queue.shift();
+          s.pop++;
+          this.addPerson(true);
+          G.emit('arrived');
+        }
+      }
+      // экспедиции в катакомбы
+      for (let k = s.exp.length - 1; k >= 0; k--) {
+        const e = s.exp[k];
+        e.t -= dt;
+        if (e.t <= 0) { s.exp.splice(k, 1); this.finishExpedition(e); }
       }
       // автоматическая разведка
       const ar = this.autoRate();
@@ -305,7 +359,12 @@
           const v = this.acc[r] / this.accT;
           this.rates[r] = this.rates[r] === undefined ? v : this.rates[r] * 0.5 + v * 0.5;
           this.acc[r] = 0;
+          const fa = this.flowAcc[r] || {};
+          const out = {};
+          for (const label in fa) if (Math.abs(fa[label].amt) > 1e-9) out[label] = { rate: fa[label].amt / this.accT, n: fa[label].n };
+          this.flows[r] = out;
         }
+        this.flowAcc = {};
         this.accT = 0;
       }
     },
@@ -359,6 +418,7 @@
 
     // ---------- жители на точках и в зданиях
     toggleNode(k) {
+      if (this.w.nodes[k].type === 'cave') return this.sendExpedition(k);
       if (this.nodeW[k]) {
         this.nodeW[k] = 0;
         this.recalc();
@@ -390,13 +450,75 @@
 
     callResident() {
       const cost = this.callCost();
-      if (this.s.pop >= this.cap) return { ok: false, reason: 'Нет свободных мест — постройте дом' };
+      if (this.s.pop + this.s.queue.length >= this.cap) return { ok: false, reason: 'Нет свободных мест — постройте дом и проведите к нему дорогу' };
       if (this.s.res.food < cost) return { ok: false, reason: 'Не хватает еды: нужно ' + cost };
       this.pay({ food: cost });
-      this.s.pop++;
+      this.s.queue.push({ t: this.arrivalTime() });
       this.s.stats.called++;
-      this.addPerson();
       return { ok: true };
+    },
+
+    // ---------- главное здание
+    upgradeHall() {
+      const s = this.s, next = G.HALL[s.hallLvl];
+      if (!next) return { ok: false, reason: 'Главное здание уже на высшем уровне' };
+      const cost = this.costOfHall();
+      if (!this.canAfford(cost)) return { ok: false, reason: 'Не хватает: ' + this.missing(cost) };
+      this.pay(cost);
+      s.hallLvl++;
+      this.recalc();
+      G.emit('tile', this.w.hall);
+      G.emit('hallUp', s.hallLvl);
+      return { ok: true, cost };
+    },
+    costOfHall() {
+      const next = G.HALL[this.s.hallLvl];
+      if (!next) return null;
+      const k = 1 - 0.08 * this.skill('carpenter'), out = {};
+      for (const r in next.cost) out[r] = Math.max(1, Math.ceil(next.cost[r] * k));
+      return out;
+    },
+    unlocksAt(lvl) { return G.BUILD_ORDER.filter((t) => G.BUILDINGS[t].lvl === lvl); },
+
+    // ---------- катакомбы
+    caveDepth(k) { return this.s.caveDepth[k] || 0; },
+    caveChance(k) { return Math.max(0.35, 0.75 - 0.08 * this.caveDepth(k)); },
+    caveTime(k) { return 40 + 15 * this.caveDepth(k); },
+    expeditionAt(k) { return this.s.exp.find((e) => e.k === k); },
+    sendExpedition(k) {
+      if (this.expeditionAt(k)) return { ok: false, reason: 'Житель уже внутри' };
+      if (this.idle <= 0) return { ok: false, reason: 'Нет свободных жителей' };
+      const dur = this.caveTime(k);
+      this.s.exp.push({ k, t: dur, dur });
+      this.recalc();
+      this.assignPerson({ kind: 'cave', k });
+      return { ok: true, on: true };
+    },
+    finishExpedition(e) {
+      const s = this.s, d = this.caveDepth(e.k);
+      const ok = Math.random() < this.caveChance(e.k);
+      if (!ok) {
+        s.pop = Math.max(0, s.pop - 1);
+        this.killPerson({ kind: 'cave', k: e.k });
+        this.recalc();
+        G.emit('expedition', { ok: false, k: e.k });
+        return;
+      }
+      const m = 1 + 0.7 * d;
+      const table = [['wood', 30, 70], ['stone', 25, 60], ['food', 25, 60], ['gold', 8, 20], ['planks', 6, 16], ['blocks', 6, 16]];
+      if (d >= 1) table.push(['ingots', 2, 6]);
+      const loot = {};
+      for (let n = 0; n < 2; n++) {
+        const [r, a, b] = table.splice(Math.floor(Math.random() * table.length), 1)[0];
+        loot[r] = Math.round((a + Math.random() * (b - a)) * m);
+        s.res[r] += loot[r];
+      }
+      let relic = false;
+      if (d >= 2 && Math.random() < 0.1) { s.prestige.points++; relic = true; }
+      s.caveDepth[e.k] = d + 1;
+      this.releasePerson({ kind: 'cave', k: e.k });
+      this.recalc();
+      G.emit('expedition', { ok: true, k: e.k, loot, relic });
     },
 
     buyPick() {
@@ -430,6 +552,8 @@
       if (w.nodeAt[i] >= 0) return { ok: false, reason: 'Здесь ресурс' };
       if (this.bldAt.has(i)) return { ok: false, reason: 'Место занято' };
       if (this.roads[i]) return { ok: false, reason: type === 'road' ? 'Здесь уже дорога' : 'Здесь дорога — сначала снесите её' };
+      const need = G.BUILDINGS[type].lvl || 1;
+      if (need > this.s.hallLvl) return { ok: false, reason: `Нужно главное здание ${G.roman(need)}: ${G.HALL[need - 1].name}` };
       if (!this.nearOk(type, i)) {
         const need = G.BUILDINGS[type].near.map((t) => G.NODES[t].name.toLowerCase()).join(' или ');
         return { ok: false, reason: 'Нужно рядом (2 клетки): ' + need };
@@ -526,7 +650,7 @@
       const b = this.bldAt.get(i);
       if (!b) return { ok: false, reason: 'Здесь нечего сносить' };
       if (b.t === 'hall') return { ok: false, reason: 'Ратушу снести нельзя' };
-      const cap = this.capOf(b.t);
+      const cap = b.on ? this.capOf(b.t) : 0;
       if (cap && this.cap - cap < this.s.pop) return { ok: false, reason: 'Здесь живут жители — им некуда уйти' };
       if (b.w) this.releasePerson({ kind: 'bld', i });
       this.bldAt.delete(i);
@@ -588,6 +712,10 @@
         }
         return { x: n.x * T + 2, y: n.y * T + 8, flip: false };
       }
+      if (job.kind === 'cave') {
+        const n = w.nodes[job.k];
+        return { x: n.x * T + 8, y: n.y * T + 7, flip: false };
+      }
       const x = job.i % w.W, y = (job.i / w.W) | 0;
       return { x: x * T + 2, y: y * T + 8, flip: false };
     },
@@ -612,10 +740,37 @@
       this.people = [];
       for (let k = 0; k < this.nodeW.length; k++) if (this.nodeW[k]) this.people.push(this.makePerson({ kind: 'node', k }));
       for (const [i, b] of this.bldAt) if (b.w) this.people.push(this.makePerson({ kind: 'bld', i }));
+      for (const e of this.s.exp) { const p = this.makePerson({ kind: 'cave', k: e.k }); p.inside = true; this.people.push(p); }
       while (this.people.length < this.s.pop) this.people.push(this.makePerson(null));
     },
 
-    addPerson() { this.people.push(this.makePerson(null)); },
+    // новый житель приплывает: появляется на ближайшем открытом берегу и идёт к главному зданию
+    addPerson(arrive) {
+      const p = this.makePerson(null);
+      if (arrive) {
+        const w = this.w, T = G.TILE;
+        let best = -1, bd = Infinity;
+        for (let i = 0; i < w.land.length; i++) {
+          if (!w.land[i] || !this.isRevealedTile(i)) continue;
+          const x = i % w.W, y = (i / w.W) | 0;
+          let coast = false;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const j = (y + dy) * w.W + x + dx;
+            if (x + dx >= 0 && x + dx < w.W && y + dy >= 0 && y + dy < w.H && !w.land[j]) coast = true;
+          }
+          if (!coast) continue;
+          const d = (x - w.hallX) ** 2 + (y - w.hallY) ** 2;
+          if (d < bd) { bd = d; best = i; }
+        }
+        if (best >= 0) {
+          p.x = (best % w.W) * T + 8; p.y = ((best / w.W) | 0) * T + 7;
+          const h = this.homePos();
+          p.tx = h.x + (Math.random() * 8 - 4); p.ty = h.y;
+          p.arriving = true; p.wait = 1;
+        }
+      }
+      this.people.push(p);
+    },
 
     assignPerson(job) {
       const jp = this.jobPos(job);
@@ -629,13 +784,22 @@
       best.job = job; best.tx = jp.x; best.ty = jp.y; best.wait = 0;
     },
 
+    findPerson(job) {
+      return this.people.findIndex((p) => p.job && p.job.kind === job.kind &&
+        ((job.kind === 'bld' && p.job.i === job.i) || (job.kind !== 'bld' && p.job.k === job.k)));
+    },
     releasePerson(job) {
-      for (const p of this.people) {
-        if (!p.job || p.job.kind !== job.kind) continue;
-        if ((job.kind === 'node' && p.job.k === job.k) || (job.kind === 'bld' && p.job.i === job.i)) {
-          p.job = null; p.wait = 0.5;
-          return;
-        }
+      const idx = this.findPerson(job);
+      if (idx < 0) return;
+      const p = this.people[idx];
+      p.job = null; p.wait = 0.5; p.inside = false;
+    },
+    killPerson(job) {
+      const idx = this.findPerson(job);
+      if (idx >= 0) this.people.splice(idx, 1);
+      else {
+        const j = this.people.findIndex((p) => !p.job);
+        if (j >= 0) this.people.splice(j, 1);
       }
     },
 
@@ -661,7 +825,7 @@
         p.t += dt;
         const dx = p.tx - p.x, dy = p.ty - p.y;
         const d = Math.sqrt(dx * dx + dy * dy);
-        const speed = p.job ? 26 : 9;
+        const speed = p.job ? 26 : p.arriving ? 18 : 9;
         if (d > 0.5) {
           const st = Math.min(d, speed * dt);
           p.x += (dx / d) * st; p.y += (dy / d) * st;
@@ -669,9 +833,11 @@
           p.moving = true;
         } else {
           p.moving = false;
+          p.arriving = false;
           if (p.job) {
             const jp = this.jobPos(p.job);
             p.flip = jp.flip;
+            if (p.job.kind === 'cave') p.inside = true;
           } else {
             p.wait -= dt;
             if (p.wait <= 0) {

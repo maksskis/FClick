@@ -172,7 +172,7 @@
 
     drawBuilding(ctx, i, b) {
       const w = G.Game.w, x = i % w.W, y = (i / w.W) | 0;
-      ctx.drawImage(G.SPR[b.t], x * TS, y * TS);
+      ctx.drawImage(G.SPR[b.t === 'hall' ? 'hall' + G.Game.s.hallLvl : b.t], x * TS, y * TS);
     },
 
     // облака тумана в низком разрешении (клетки 4×4 px)
@@ -342,18 +342,40 @@
 
     drawWorkFx(ctx, dt) {
       const g = G.Game, w = g.w;
-      // дым из кухни и искры шахты, «!» если нет сырья
+      const face = (x, y) => ctx.drawImage(G.SPR.mk_face, x + 10, y - 2);
+      // точки с жителем
+      for (let k = 0; k < g.nodeW.length; k++) {
+        if (!g.nodeW[k]) continue;
+        const n = w.nodes[k];
+        face(n.x * TS, n.y * TS);
+      }
+      // катакомбы: житель внутри + сколько ему осталось
+      for (const e of g.s.exp) {
+        const n = w.nodes[e.k], x = n.x * TS, y = n.y * TS;
+        face(x, y);
+        ctx.fillStyle = '#0b0b0b';
+        ctx.fillRect(x + 1, y + 15, 14, 3);
+        ctx.fillStyle = '#a98ae6';
+        ctx.fillRect(x + 2, y + 16, Math.round(12 * (1 - e.t / e.dur)), 1);
+      }
       for (const [i, b] of g.bldAt) {
         const x = (i % w.W) * TS, y = ((i / w.W) | 0) * TS;
-        if (b.w && !b.stalled && (b.t === 'kitchen' || b.t === 'mine' || b.t === 'sawmill' || b.t === 'mason')) {
+        if (!b.on) {
+          // нет дороги к главному зданию — постройка не работает
+          ctx.fillStyle = 'rgba(0,0,0,0.5)';
+          ctx.fillRect(x, y, TS, TS);
+          ctx.drawImage(G.SPR.mk_noroad, x - 1, y - 2);
+        }
+        if (b.w) face(x, y);
+        if (b.w && b.on && !b.stalled && (b.t === 'kitchen' || b.t === 'mine' || b.t === 'sawmill' || b.t === 'mason')) {
           if (Math.random() < dt * 2.5) {
             const sx = b.t === 'kitchen' ? x + 11 : x + 8, sy = b.t === 'kitchen' ? y + 2 : y + 4;
             this.smokes.push({ x: sx, y: sy, t: 0, life: 1.6, c: b.t === 'mine' ? '#ffd04a' : '#8a8883' });
           }
         }
-        if (b.w && b.stalled) {
+        if (b.w && b.on && b.stalled) {
           const bob = Math.sin(this.time * 5) > 0 ? 0 : 1;
-          ctx.drawImage(G.SPR.ic_alert, x + 11, y - 3 + bob);
+          ctx.drawImage(G.SPR.ic_alert, x - 1, y - 3 + bob);
         }
       }
       for (let k = this.smokes.length - 1; k >= 0; k--) {
@@ -373,6 +395,7 @@
       const g = G.Game, w = g.w;
       const sorted = g.people.slice().sort((a, b) => a.y - b.y);
       for (const p of sorted) {
+        if (p.inside) continue;
         const ti = Math.floor(p.y / TS) * w.W + Math.floor(p.x / TS);
         if (ti < 0 || ti >= w.region.length || !g.s.revealed[w.region[ti]]) continue;
         let frame, tool = null;
