@@ -1,0 +1,424 @@
+// DOM-интерфейс: ресурсы сверху, панель построек, подсказки, тосты, модальные окна
+(function () {
+  const G = (window.G = window.G || {});
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, cls, html) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (html !== undefined) e.innerHTML = html;
+    return e;
+  };
+  const icon = (name, cls) => `<img class="ic ${cls || ''}" src="${G.ICON_URL[name]}" alt="">`;
+  const resIcon = (r) => icon('ic_' + r);
+
+  const TOOLS = [
+    { id: 'hand', key: '1', icon: 'tool_hand', name: 'Взаимодействие', desc: 'Клик по ресурсу или мастерской — поставить или снять жителя. Клик по туману — разведка.' },
+    { id: 'road', key: '2', icon: 'tool_road' },
+    { id: 'house', key: '3', icon: 'house' },
+    { id: 'sawmill', key: '4', icon: 'sawmill' },
+    { id: 'mason', key: '5', icon: 'mason' },
+    { id: 'kitchen', key: '6', icon: 'kitchen' },
+    { id: 'mine', key: '7', icon: 'mine' },
+    { id: 'manor', key: '8', icon: 'manor' },
+    { id: 'tower', key: '9', icon: 'tower' },
+    { id: 'obelisk', key: '0', icon: 'obelisk' },
+    { id: 'demolish', key: 'X', icon: 'tool_demolish', name: 'Снос', desc: 'Снести постройку или дорогу. Возвращается половина стоимости.' },
+  ];
+
+  const UI = (G.UI = {
+    tipFn: null, tipEl: null, tipTimer: 0,
+    chips: {},
+
+    init() {
+      this.tipEl = $('#tooltip');
+      this.buildTop();
+      this.buildToolbar();
+      this.setTool('hand');
+      setInterval(() => this.refreshTip(), 250);
+    },
+
+    // ---------- подсказки
+    bindTip(node, fn) {
+      node.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') this.showTip(fn, e.clientX, e.clientY); });
+      node.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') this.moveTip(e.clientX, e.clientY); });
+      node.addEventListener('pointerleave', () => this.hideTip());
+      node.addEventListener('contextmenu', (e) => e.preventDefault());
+      // долгое нажатие на телефоне
+      let timer = 0;
+      node.addEventListener('touchstart', (e) => {
+        const t = e.touches[0];
+        timer = setTimeout(() => this.showTip(fn, t.clientX, t.clientY, 2500), 380);
+      }, { passive: true });
+      node.addEventListener('touchend', () => clearTimeout(timer));
+      node.addEventListener('touchmove', () => clearTimeout(timer), { passive: true });
+    },
+    showTip(fn, x, y, autoHide) {
+      this.tipFn = fn;
+      const html = fn();
+      if (!html) { this.hideTip(); return; }
+      this.tipEl.innerHTML = html;
+      this.tipEl.classList.add('show');
+      this.moveTip(x, y);
+      clearTimeout(this.tipTimer);
+      if (autoHide) this.tipTimer = setTimeout(() => this.hideTip(), autoHide);
+    },
+    moveTip(x, y) {
+      if (x === undefined) return;
+      this.tipX = x; this.tipY = y;
+      const t = this.tipEl, r = t.getBoundingClientRect();
+      let left = x + 16, top = y + 18;
+      if (left + r.width > window.innerWidth - 6) left = x - r.width - 12;
+      if (top + r.height > window.innerHeight - 6) top = y - r.height - 12;
+      t.style.left = Math.max(6, left) + 'px';
+      t.style.top = Math.max(6, top) + 'px';
+    },
+    hideTip() { this.tipFn = null; if (this.tipEl) this.tipEl.classList.remove('show'); },
+    refreshTip() {
+      if (!this.tipFn) return;
+      const html = this.tipFn();
+      if (!html) { this.hideTip(); return; }
+      if (this.tipEl.innerHTML !== html) { this.tipEl.innerHTML = html; this.moveTip(this.tipX, this.tipY); }
+    },
+
+    costHtml(cost) {
+      const g = G.Game;
+      return Object.keys(cost).map((r) => {
+        const ok = (g.s.res[r] || 0) >= cost[r];
+        return `<span class="cost ${ok ? '' : 'bad'}">${resIcon(r)}${cost[r]}</span>`;
+      }).join(' ');
+    },
+
+    // ---------- верхняя панель
+    buildTop() {
+      const wrap = $('#resources');
+      wrap.innerHTML = '';
+      for (const r of G.RES_ORDER) {
+        const chip = el('div', 'chip res' + (G.RES[r].raw ? '' : ' product'));
+        chip.innerHTML = `${resIcon(r)}<span class="v">0</span><span class="rate"></span>`;
+        wrap.appendChild(chip);
+        this.chips[r] = { chip, v: chip.querySelector('.v'), rate: chip.querySelector('.rate') };
+        this.bindTip(chip, () => this.resTip(r));
+      }
+      const pop = $('#pop');
+      pop.innerHTML = `${icon('ic_person')}<span class="v"></span>`;
+      this.bindTip(pop, () => this.popTip());
+      const isl = $('#island');
+      isl.innerHTML = `${icon('ic_map')}<span class="v"></span>`;
+      this.bindTip(isl, () => this.islandTip());
+
+      $('#btn-voyage').innerHTML = icon('ic_ship') + '<span>Путешествие</span>';
+      $('#btn-voyage').onclick = () => this.askVoyage();
+      this.bindTip($('#btn-voyage'), () => `<h4>Путешествие</h4><p>Остров колонизирован. Отплыть в поисках нового острова и получить <b>${G.Game.prestigeGain()}</b> ${icon('ic_star')} престижа.</p>`);
+
+      $('#btn-prestige').innerHTML = icon('ic_star') + '<span class="v"></span>';
+      $('#btn-prestige').onclick = () => G.Prestige.open('view');
+      this.bindTip($('#btn-prestige'), () => `<h4>Паутина навыков</h4><p>Очки престижа: <b>${G.Game.s.prestige.points}</b>. Навыки действуют на всех островах.</p>`);
+
+      $('#btn-sound').onclick = () => {
+        G.Game.s.opts.muted = !G.Game.s.opts.muted;
+        this.updateSoundBtn();
+      };
+      this.bindTip($('#btn-sound'), () => `<h4>Звук</h4><p>${G.Game.s.opts.muted ? 'Выключен' : 'Включён'}. Клик — переключить.</p>`);
+      $('#btn-help').innerHTML = icon('ic_question');
+      this.bindTip($('#btn-help'), () => this.helpTip());
+      $('#btn-help').onclick = (e) => this.showTip(() => this.helpTip(), e.clientX, e.clientY, 9000);
+      $('#btn-menu').onclick = () => this.openMenu();
+      this.bindTip($('#btn-menu'), () => '<h4>Меню</h4><p>Сохранение и новая игра.</p>');
+    },
+
+    updateSoundBtn() {
+      $('#btn-sound').textContent = '♪';
+      $('#btn-sound').classList.toggle('off', G.Game.s.opts.muted);
+    },
+
+    resTip(r) {
+      const g = G.Game, def = G.RES[r];
+      const rate = g.rates[r] || 0;
+      let extra = '';
+      if (r === 'meals') extra = `<div class="row">Сытость рабочих: <b>${Math.round(g.fed * 100)}%</b></div><div class="row dim">Каждый рабочий съедает ${G.BAL.mealPerWorker * 60} обеда в минуту.</div>`;
+      return `<h4>${resIcon(r)} ${def.name}</h4><p>${def.desc}</p>
+        <div class="row">Запас: <b>${Math.floor(g.s.res[r])}</b></div>
+        <div class="row">Изменение: <b>${G.fmtRate(rate)}/с</b></div>${extra}`;
+    },
+    popTip() {
+      const g = G.Game;
+      return `<h4>${icon('ic_person')} Жители</h4>
+        <div class="row">Всего: <b>${g.s.pop}</b> из ${g.cap} мест</div>
+        <div class="row">Работают: <b>${g.workers}</b>, свободны: <b>${g.idle}</b></div>
+        <div class="row">Сытость: <b>${Math.round(g.fed * 100)}%</b></div>
+        <p class="dim">Чем больше жителей, тем больше престижа при отплытии (сейчас ${g.prestigeGain()}).</p>`;
+    },
+    islandTip() {
+      const g = G.Game, w = g.w;
+      const crit = g.critChance();
+      return `<h4>${icon('ic_map')} Остров №${g.s.prestige.islands + 1}</h4>
+        <div class="row">Разведано областей: <b>${g.revealedCount()} / ${w.regions.length}</b></div>
+        <div class="row">Сила клика: <b>${g.clickPower()}</b>${crit > 0 ? ` · крит ${Math.round(crit * 100)}% ×${g.critMult()}` : ''}</div>
+        ${g.autoRate() > 0 ? `<div class="row">Авторазведка: <b>${g.autoRate()}</b> клик/с</div>` : ''}
+        ${g.fogDensity() > 1 ? `<div class="row">Плотность тумана: <b>×${g.fogDensity().toFixed(1)}</b></div>` : ''}
+        <p class="dim">Откройте все области, чтобы колонизировать остров.</p>`;
+    },
+    helpTip() {
+      return `<h4>Как играть</h4>
+        <p>• Кликайте по туману рядом с открытыми землями — так открываются новые области.</p>
+        <p>• Инструмент «рука»: клик по ресурсу ставит или снимает жителя.</p>
+        <p>• Стройте дома, зовите жителей за еду.</p>
+        <p>• Мастерские ставятся рядом с ресурсом и перерабатывают сырьё.</p>
+        <p>• Дорога от ратуши даёт +25% к работе соседних точек.</p>
+        <p class="dim">Мышь: перетаскивание — сдвиг карты, колесо — масштаб, ПКМ — отмена инструмента. Клавиши 1–0, X, Esc, WASD. На телефоне: двумя пальцами — сдвиг и масштаб, долгое нажатие на кнопку — подсказка.</p>`;
+    },
+
+    updateTop() {
+      const g = G.Game, s = g.s;
+      for (const r of G.RES_ORDER) {
+        const c = this.chips[r];
+        const v = s.res[r];
+        const vs = G.fmt(v);
+        if (c.v.textContent !== vs) c.v.textContent = vs;
+        const rate = g.rates[r] || 0;
+        const rs = Math.abs(rate) >= 0.005 ? G.fmtRate(rate) : '';
+        if (c.rate.textContent !== rs) { c.rate.textContent = rs; c.rate.classList.toggle('neg', rate < 0); }
+        if (!G.RES[r].raw) {
+          const show = v >= 0.01 || this.hasProducer(r) || Math.abs(rate) > 0.001;
+          c.chip.classList.toggle('hidden', !show);
+        }
+      }
+      const pv = `${s.pop}/${g.cap}` + (g.idle > 0 ? ` · ${g.idle} своб.` : '');
+      const pe = $('#pop .v');
+      if (pe.textContent !== pv) pe.textContent = pv;
+      const iv = `${g.revealedCount()}/${g.w.regions.length}`;
+      const ie = $('#island .v');
+      if (ie.textContent !== iv) ie.textContent = iv;
+      $('#btn-voyage').classList.toggle('hidden', !(s.colonized && s.phase === 'play'));
+      const showP = s.prestige.islands > 0 || s.prestige.points > 0;
+      $('#btn-prestige').classList.toggle('hidden', !showP);
+      $('#btn-prestige .v').textContent = s.prestige.points;
+    },
+    hasProducer(r) {
+      for (const [, b] of G.Game.bldAt) {
+        const d = G.BUILDINGS[b.t];
+        if (d.output && d.output[r]) return true;
+      }
+      return false;
+    },
+
+    // ---------- панель инструментов
+    buildToolbar() {
+      const bar = $('#tools');
+      bar.innerHTML = '';
+      this.toolBtns = {};
+      for (const t of TOOLS) {
+        const b = el('button', 'tool');
+        b.innerHTML = `<img src="${G.ICON_URL[t.icon]}" alt=""><span class="key">${t.key}</span>`;
+        b.onclick = () => { this.setTool(t.id); G.Audio.tick(); };
+        this.bindTip(b, () => this.toolTip(t));
+        bar.appendChild(b);
+        this.toolBtns[t.id] = b;
+        if (t.id === 'road' || t.id === 'demolish' || t.id === 'hand') b.classList.add('special');
+      }
+      const call = $('#btn-call');
+      call.innerHTML = `${icon('ic_person')}<span class="lbl">Позвать</span><span class="c"></span>`;
+      call.onclick = () => this.doCall();
+      this.bindTip(call, () => this.callTip());
+      const pick = $('#btn-pick');
+      pick.innerHTML = `${icon('ic_hand')}<span class="lbl">Разведка +1</span><span class="c"></span>`;
+      pick.onclick = () => this.doPick();
+      this.bindTip(pick, () => this.pickTip());
+    },
+
+    toolTip(t) {
+      const g = G.Game;
+      if (!G.BUILDINGS[t.id]) return `<h4>${t.name}</h4><p>${t.desc}</p><div class="row dim">Клавиша: ${t.key}</div>`;
+      const d = G.BUILDINGS[t.id];
+      let html = `<h4>${d.name}</h4><p>${d.desc}</p><div class="row">Стоимость: ${this.costHtml(g.costOf(t.id))}</div>`;
+      if (d.near) html += `<div class="row">Ставить рядом с: <b>${d.near.map((n) => G.NODES[n].name.toLowerCase()).join(' или ')}</b></div>`;
+      if (d.input) {
+        const io = (o) => Object.keys(o).map((r) => `${o[r]} ${resIcon(r)}`).join(' ');
+        html += `<div class="row">Переработка: ${io(d.input)} → ${io(d.output)} за ${d.time} с</div><div class="row dim">Нужен 1 рабочий.</div>`;
+      }
+      if (d.cap) html += `<div class="row">Жильё: <b>+${g.capOf(t.id)}</b> мест</div>`;
+      html += `<div class="row dim">Клавиша: ${t.key}</div>`;
+      return html;
+    },
+    callTip() {
+      const g = G.Game, c = g.callCost();
+      const full = g.s.pop >= g.cap;
+      return `<h4>Позвать жителя</h4><p>Новый житель приплывёт на остров, если хватает еды и есть место в домах.</p>
+        <div class="row">Стоимость: ${this.costHtml({ food: c })}</div>
+        <div class="row ${full ? 'bad' : ''}">Места: <b>${g.s.pop} / ${g.cap}</b>${full ? ' — постройте дом' : ''}</div>`;
+    },
+    pickTip() {
+      const g = G.Game;
+      return `<h4>Кирка разведчика</h4><p>Улучшить снаряжение разведчиков: +1 к силе клика по туману.</p>
+        <div class="row">Сейчас: сила клика <b>${g.clickPower()}</b></div>
+        <div class="row">Стоимость: ${this.costHtml({ gold: g.pickCost() })}</div>`;
+    },
+
+    setTool(id) {
+      G.R.tool = id;
+      for (const k in this.toolBtns) this.toolBtns[k].classList.toggle('active', k === id);
+      document.body.dataset.tool = id;
+    },
+
+    updateToolbar() {
+      const g = G.Game;
+      for (const t of TOOLS) {
+        if (!G.BUILDINGS[t.id]) continue;
+        this.toolBtns[t.id].classList.toggle('poor', !g.canAfford(g.costOf(t.id)));
+      }
+      const c = g.callCost();
+      $('#btn-call .c').innerHTML = `${resIcon('food')}${c}`;
+      $('#btn-call').classList.toggle('poor', g.s.res.food < c || g.s.pop >= g.cap);
+      const pc = g.pickCost();
+      $('#btn-pick .c').innerHTML = `${resIcon('gold')}${pc}`;
+      $('#btn-pick').classList.toggle('poor', g.s.res.gold < pc);
+      $('#btn-pick').classList.toggle('hidden', g.s.res.gold < 1 && g.s.pick === 0 && !g.w.nodes.some((n) => n.type === 'gold' && g.isRevealedTile(n.i)));
+    },
+
+    doCall() {
+      const r = G.Game.callResident();
+      if (r.ok) { G.Audio.coin(); this.toast(`${icon('ic_person')} Новый житель прибыл на остров`); }
+      else { G.Audio.error(); this.toast(r.reason, 'bad'); }
+    },
+    doPick() {
+      const r = G.Game.buyPick();
+      if (r.ok) { G.Audio.coin(); this.toast(`Сила клика: ${G.Game.clickPower()}`); }
+      else { G.Audio.error(); this.toast(r.reason, 'bad'); }
+    },
+
+    // ---------- подсказка по клетке карты
+    tileTip(x, y) {
+      const g = G.Game, w = g.w;
+      if (x < 0 || y < 0 || x >= w.W || y >= w.H) return '';
+      const i = y * w.W + x, rid = w.region[i], reg = w.regions[rid];
+      if (!g.s.revealed[rid]) {
+        if (!g.explorable(rid)) return `<h4>Туман</h4><p>Ничего не разглядеть. Сначала разведайте соседние области.</p>`;
+        const cost = g.exploreCost(rid), prog = g.s.progress[rid];
+        const crit = g.critChance();
+        let sight = '';
+        if (g.skill('sight')) {
+          const cnt = {};
+          for (const k of w.regionNodes[rid]) { const t = w.nodes[k].type; cnt[t] = (cnt[t] || 0) + 1; }
+          const list = Object.keys(cnt).map((t) => `${G.NODES[t].name} ×${cnt[t]}`).join(', ');
+          sight = `<div class="row">Зоркость: ${list || 'ресурсов нет'}</div>`;
+        }
+        return `<h4>Неизведанная область</h4><p>Туман скрывает эти земли.</p>
+          <div class="row">Разведано: <b>${Math.floor(prog)} / ${cost}</b></div>
+          <div class="row">Сила клика: <b>${g.clickPower()}</b>${crit > 0 ? ` · крит ${Math.round(crit * 100)}% ×${g.critMult()}` : ''}</div>
+          ${sight}<div class="hint">Кликайте, чтобы разведать</div>`;
+      }
+      const head = `<div class="region">${reg.name}</div>`;
+      const tool = G.R.tool;
+      let body = '';
+      const k = w.nodeAt[i];
+      const b = g.bldAt.get(i);
+      if (k >= 0) {
+        const n = w.nodes[k], def = G.NODES[n.type];
+        const on = g.nodeW[k];
+        const conn = g.connected(i);
+        body = `<h4>${G.SPR['node_' + n.type] ? icon('node_' + n.type, 'big') : ''} ${def.name}</h4><p>${def.desc}</p>
+          <div class="row">Добыча: ${resIcon(def.res)} <b>${(on ? g.nodeRate(k) : def.rate * g.prodMult(def.res) * (conn ? 1 + g.roadBonus() : 1)).toFixed(2)}/с</b></div>
+          <div class="row">Житель: <b>${on ? 'работает' : 'нет'}</b></div>
+          <div class="row ${conn ? '' : 'dim'}">Дорога к ратуше: ${conn ? `есть, +${Math.round(g.roadBonus() * 100)}%` : 'нет'}</div>
+          ${tool === 'hand' ? `<div class="hint">${on ? 'Клик — снять жителя' : g.idle > 0 ? 'Клик — поставить жителя' : 'Нет свободных жителей'}</div>` : ''}`;
+      } else if (b) {
+        const def = G.BUILDINGS[b.t];
+        body = `<h4>${icon(b.t, 'big')} ${def.name}</h4><p>${def.desc}</p>`;
+        if (def.cap) body += `<div class="row">Жильё: <b>${g.capOf(b.t)}</b> мест</div>`;
+        if (def.input) {
+          const io = (o) => Object.keys(o).map((r) => `${o[r]} ${resIcon(r)}`).join(' ');
+          const sp = g.bldSpeed(i);
+          body += `<div class="row">${io(def.input)} → ${io(def.output)} за ${(def.time / sp).toFixed(1)} с</div>
+            <div class="row">Рабочий: <b>${b.w ? 'есть' : 'нет'}</b></div>
+            <div class="row">Состояние: <b class="${b.w && b.stalled ? 'bad' : ''}">${!b.w ? 'простаивает' : b.stalled ? 'не хватает сырья' : 'работает'}</b></div>
+            <div class="row ${g.connected(i) ? '' : 'dim'}">Дорога к ратуше: ${g.connected(i) ? `есть, +${Math.round(g.roadBonus() * 100)}%` : 'нет'}</div>
+            ${tool === 'hand' ? `<div class="hint">${b.w ? 'Клик — снять рабочего' : g.idle > 0 ? 'Клик — поставить рабочего' : 'Нет свободных жителей'}</div>` : ''}`;
+        }
+        if (b.t === 'tower') body += `<div class="row">Авторазведка: +${def.autoclick} клик/с</div>`;
+        if (b.t === 'hall') body += `<div class="row">Жильё: <b>${g.capOf('hall')}</b> места</div>`;
+      } else if (g.roads[i]) {
+        body = `<h4>Дорога</h4><p>${g.roadConn[i] ? 'Соединена с ратушей.' : 'Не соединена с ратушей — бонуса нет.'}</p>`;
+      } else {
+        const terr = G.TERRAIN[w.tiles[i]];
+        body = `<h4>${terr.name}</h4><p>${terr.note || (terr.build ? 'Здесь можно строить.' : 'Здесь строить нельзя.')}</p>`;
+      }
+      if (G.BUILDINGS[tool] && tool !== 'hall') {
+        const chk = g.canBuild(tool, i);
+        body += `<div class="hint ${chk.ok ? '' : 'bad'}">${chk.ok ? 'Клик — построить: ' + G.BUILDINGS[tool].name.toLowerCase() : chk.reason}</div>`;
+      } else if (tool === 'demolish' && (b || g.roads[i])) {
+        body += `<div class="hint bad">${b && b.t === 'hall' ? 'Ратушу снести нельзя' : 'Клик — снести'}</div>`;
+      }
+      return head + body;
+    },
+
+    // ---------- тосты и модальные окна
+    toast(html, kind) {
+      const t = el('div', 'toast ' + (kind || ''), html);
+      $('#toasts').appendChild(t);
+      setTimeout(() => t.classList.add('out'), 2600);
+      setTimeout(() => t.remove(), 3100);
+      const all = $('#toasts').children;
+      if (all.length > 4) all[0].remove();
+    },
+
+    modal(opts) {
+      const m = $('#modal');
+      m.innerHTML = '';
+      const box = el('div', 'modal-box');
+      box.innerHTML = `<h2>${opts.title}</h2><div class="modal-body">${opts.html}</div>`;
+      const btns = el('div', 'modal-btns');
+      for (const b of opts.buttons) {
+        const bt = el('button', 'btn' + (b.primary ? ' primary' : ''), b.label);
+        bt.onclick = () => { this.closeModal(); G.Audio.tick(); b.onClick && b.onClick(); };
+        btns.appendChild(bt);
+      }
+      box.appendChild(btns);
+      m.appendChild(box);
+      m.classList.add('show');
+    },
+    closeModal() { $('#modal').classList.remove('show'); },
+
+    askVoyage(first) {
+      const g = G.Game;
+      const gain = g.prestigeGain();
+      this.modal({
+        title: first ? 'Остров колонизирован!' : 'Путешествие',
+        html: `<p>${first ? 'Туман рассеялся — весь остров ваш.' : 'Весь остров открыт.'} Отправиться в путешествие в поисках нового острова?</p>
+          <p>Вы получите <b>${gain}</b> ${icon('ic_star')} очков престижа. Их число растёт от количества жителей (сейчас ${g.s.pop}).</p>
+          <p class="dim">Остров, постройки и ресурсы останутся позади. Навыки престижа сохраняются навсегда.</p>`,
+        buttons: [
+          { label: 'Да', primary: true, onClick: () => { g.startVoyage(); G.Prestige.open('voyage'); } },
+          { label: 'Нет', onClick: () => { if (first) this.toast('Можно отплыть позже — кнопка «Путешествие» наверху'); } },
+        ],
+      });
+    },
+
+    openMenu() {
+      this.modal({
+        title: 'Меню',
+        html: `<p>Игра сохраняется автоматически каждые 15 секунд и при закрытии вкладки.</p>
+          <p class="dim">Остров №${G.Game.s.prestige.islands + 1} · кликов по туману: ${G.Game.s.stats.clicks} · построек: ${G.Game.s.stats.built}</p>`,
+        buttons: [
+          { label: 'Сохранить', primary: true, onClick: () => { G.Game.save(); this.toast('Игра сохранена'); } },
+          { label: 'Новая игра', onClick: () => this.confirmReset() },
+          { label: 'Закрыть' },
+        ],
+      });
+    },
+    confirmReset() {
+      this.modal({
+        title: 'Начать заново?',
+        html: '<p>Весь прогресс, включая престиж и навыки, будет удалён.</p>',
+        buttons: [
+          { label: 'Удалить всё', onClick: () => { G.Game.resetAll(); this.toast('Новая игра'); } },
+          { label: 'Отмена', primary: true },
+        ],
+      });
+    },
+
+    tick() {
+      this.updateTop();
+      this.updateToolbar();
+    },
+  });
+})();

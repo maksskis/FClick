@@ -1,0 +1,196 @@
+// Игровые данные: ресурсы, местность, ресурсные точки, здания, навыки престижа
+(function () {
+  const G = (window.G = window.G || {});
+
+  G.TILE = 16;
+  G.MAP_W = 64;
+  G.MAP_H = 42;
+
+  G.T = { DEEP: 0, SHALLOW: 1, SAND: 2, GRASS: 3, FOREST: 4, HILL: 5, MOUNTAIN: 6 };
+  G.TERRAIN = [
+    { name: 'Глубокое море', water: true, build: false },
+    { name: 'Мелководье', water: true, build: false },
+    { name: 'Песчаный берег', build: true },
+    { name: 'Луг', build: true },
+    { name: 'Лес', build: true, note: 'Можно строить — деревья вырубят.' },
+    { name: 'Каменистые холмы', build: true },
+    { name: 'Горы', build: false },
+  ];
+
+  G.RES_ORDER = ['wood', 'stone', 'gold', 'food', 'planks', 'blocks', 'meals', 'ingots'];
+  G.RES = {
+    wood: { name: 'Дерево', raw: true, desc: 'Добывают жители в рощах. Нужно почти для всех построек.' },
+    stone: { name: 'Камень', raw: true, desc: 'Добывают у каменных глыб. Дороги и фундаменты.' },
+    gold: { name: 'Золото', raw: true, desc: 'Редкие жилы в горах. Улучшает разведку, плавится в шахте в слитки.' },
+    food: { name: 'Еда', raw: true, desc: 'Ягодники и рыбные места. Нужна, чтобы позвать новых жителей.' },
+    planks: { name: 'Доски', desc: 'Лесопилка делает их из дерева.' },
+    blocks: { name: 'Блоки', desc: 'Каменотёс тешет их из камня.' },
+    meals: { name: 'Обеды', desc: 'Готовит кухня. Сытые рабочие трудятся на 50% быстрее.' },
+    ingots: { name: 'Слитки', desc: 'Шахта переплавляет золото в слитки.' },
+  };
+
+  // Ресурсные точки (спрятаны в тумане)
+  G.NODES = {
+    tree: { name: 'Роща', res: 'wood', rate: 0.5, desc: 'Старые деревья. Житель рубит дерево.' },
+    stone: { name: 'Каменная глыба', res: 'stone', rate: 0.4, desc: 'Житель откалывает камень.' },
+    gold: { name: 'Золотая жила', res: 'gold', rate: 0.15, desc: 'Блестящая жила в скале. Житель добывает золото.' },
+    berry: { name: 'Ягодник', res: 'food', rate: 0.6, desc: 'Кусты с ягодами. Житель собирает еду.' },
+    fish: { name: 'Рыбное место', res: 'food', rate: 0.75, desc: 'Здесь водится рыба. Житель рыбачит с берега.' },
+  };
+
+  // Здания. near — рядом (в радиусе 2 клеток) должна быть точка одного из типов
+  G.BUILD_ORDER = ['road', 'house', 'sawmill', 'mason', 'kitchen', 'mine', 'manor', 'tower', 'obelisk'];
+  G.BUILDINGS = {
+    hall: { name: 'Ратуша', cap: 3, desc: 'Сердце поселения. Дороги, ведущие к ратуше, ускоряют добычу.' },
+    road: { name: 'Дорога', cost: { stone: 1 }, desc: 'Точки и здания, примыкающие к дороге от ратуши, работают быстрее.' },
+    house: { name: 'Дом', cost: { wood: 15, stone: 5 }, cap: 2, desc: 'Жильё для новых жителей.' },
+    sawmill: {
+      name: 'Лесопилка', cost: { wood: 20, stone: 10 }, near: ['tree'], worker: true,
+      input: { wood: 2 }, output: { planks: 1 }, time: 2.5,
+      desc: 'Перерабатывает дерево в доски. Ставится рядом с рощей.',
+    },
+    mason: {
+      name: 'Каменотёс', cost: { wood: 20, stone: 15 }, near: ['stone'], worker: true,
+      input: { stone: 2 }, output: { blocks: 1 }, time: 3,
+      desc: 'Тешет камень в блоки. Ставится рядом с каменной глыбой.',
+    },
+    kitchen: {
+      name: 'Кухня', cost: { wood: 25, stone: 10 }, near: ['berry', 'fish'], worker: true,
+      input: { food: 2 }, output: { meals: 1 }, time: 2.5,
+      desc: 'Готовит обеды из еды. Ставится рядом с ягодником или рыбным местом.',
+    },
+    mine: {
+      name: 'Шахта', cost: { wood: 30, stone: 25 }, near: ['gold'], worker: true,
+      input: { gold: 2 }, output: { ingots: 1 }, time: 4,
+      desc: 'Переплавляет золото в слитки. Ставится рядом с золотой жилой.',
+    },
+    manor: { name: 'Усадьба', cost: { planks: 10, blocks: 8, meals: 5 }, cap: 5, desc: 'Большой каменный дом.' },
+    tower: {
+      name: 'Башня разведки', cost: { planks: 15, blocks: 15, ingots: 5 }, autoclick: 1,
+      desc: 'Дозорные сами разведывают туман: +1 клик в секунду.',
+    },
+    obelisk: {
+      name: 'Обелиск', cost: { blocks: 25, ingots: 10, gold: 20 }, prestige: 0.15,
+      desc: 'Память о колонии: +15% очков престижа при отплытии.',
+    },
+  };
+
+  // Баланс
+  G.BAL = {
+    startRes: { wood: 30, stone: 15, food: 20 },
+    startPop: 2,
+    callBase: 10,
+    callGrowth: 1.13,
+    exploreBase: 4,
+    exploreLand: 0.26,
+    exploreWater: 0.03,
+    exploreGrowth: 0.16,
+    islandGrowth: 0.6, // каждый следующий остров: туман гуще
+    roadBonus: 0.25,
+    fedBonus: 0.5,
+    mealPerWorker: 0.025,
+    critMult: 5,
+    pickBase: 8,
+    pickGrowth: 2,
+    refund: 0.5,
+  };
+
+  // Паутина навыков престижа. pos — координаты в «узлах» относительно центра
+  G.SKILLS = {
+    start: { name: 'Начало пути', icon: 'star', max: 1, cost: [1], pos: [0, 0], links: ['click', 'prod', 'settle', 'explore'],
+      desc: 'Первый шаг капитана. +1 к силе клика и открывает паутину навыков.' },
+
+    click: { name: 'Сила клика', icon: 'hand', max: 10, base: 1, step: 1, pos: [0, -1.15], links: ['crit', 'tireless'],
+      desc: '+1 к силе клика за уровень.' },
+    crit: { name: 'Удар кузнеца', icon: 'hammer', max: 5, base: 2, step: 1, pos: [-0.85, -2], links: ['temper', 'legacy'],
+      desc: '+4% шанс критического клика (×5) за уровень.' },
+    temper: { name: 'Закалка', icon: 'hammer', max: 3, base: 3, step: 2, pos: [-1.1, -3], links: [],
+      desc: '+3 к множителю критического клика за уровень.' },
+    tireless: { name: 'Неутомимость', icon: 'eye', max: 10, base: 2, step: 1, pos: [0.85, -2], links: ['masters'],
+      desc: '+0.5 автоклика в секунду за уровень.' },
+
+    prod: { name: 'Трудолюбие', icon: 'gear', max: 10, base: 1, step: 1, pos: [1.15, 0], links: ['lumber', 'quarry', 'fishing'],
+      desc: '+10% ко всей добыче за уровень.' },
+    lumber: { name: 'Лесоруб', icon: 'wood', max: 5, base: 2, step: 1, pos: [2, -0.85], links: ['masters'],
+      desc: '+25% к добыче дерева за уровень.' },
+    quarry: { name: 'Каменщик', icon: 'stone', max: 5, base: 2, step: 1, pos: [2.3, 0], links: ['prospector'],
+      desc: '+25% к добыче камня за уровень.' },
+    prospector: { name: 'Старатель', icon: 'gold', max: 5, base: 3, step: 1, pos: [3.3, 0], links: [],
+      desc: '+25% к добыче золота за уровень.' },
+    fishing: { name: 'Рыболов', icon: 'food', max: 5, base: 2, step: 1, pos: [2, 0.85], links: ['carpenter'],
+      desc: '+25% к добыче еды за уровень.' },
+    masters: { name: 'Мастера', icon: 'planks', max: 5, base: 3, step: 1, pos: [1.9, -1.9], links: [],
+      desc: '+20% к скорости переработки за уровень.' },
+
+    settle: { name: 'Гостеприимство', icon: 'person', max: 5, base: 1, step: 1, pos: [0, 1.15], links: ['spacious', 'carpenter'],
+      desc: '−8% к стоимости жителей за уровень.' },
+    spacious: { name: 'Просторные дома', icon: 'house', max: 3, base: 2, step: 2, pos: [-0.85, 2], links: ['pioneers', 'stock'],
+      desc: '+1 место в каждом доме (+2 в усадьбе) за уровень.' },
+    carpenter: { name: 'Плотник', icon: 'planks', max: 5, base: 2, step: 1, pos: [0.85, 2], links: ['roads'],
+      desc: '−8% к стоимости зданий за уровень.' },
+    roads: { name: 'Дорожник', icon: 'road', max: 5, base: 2, step: 1, pos: [1.4, 2.9], links: [],
+      desc: '+10% к бонусу дорог за уровень.' },
+    pioneers: { name: 'Первопроходцы', icon: 'person', max: 3, base: 3, step: 2, pos: [-1.4, 2.9], links: [],
+      desc: '+1 житель в начале каждого нового острова за уровень.' },
+
+    explore: { name: 'Картограф', icon: 'map', max: 5, base: 1, step: 1, pos: [-1.15, 0], links: ['stock', 'sight'],
+      desc: '−8% к стоимости разведки за уровень.' },
+    stock: { name: 'Запасливость', icon: 'wood', max: 5, base: 1, step: 1, pos: [-2, 0.85], links: ['wind'],
+      desc: '+100% стартовых ресурсов на новом острове за уровень.' },
+    wind: { name: 'Попутный ветер', icon: 'map', max: 3, base: 3, step: 2, pos: [-3, 1.2], links: [],
+      desc: 'На новом острове сразу открыта ещё одна соседняя область за уровень.' },
+    sight: { name: 'Зоркость', icon: 'eye', max: 1, cost: [2], pos: [-2, -0.85], links: ['legacy'],
+      desc: 'Сквозь туман соседних областей видны спрятанные ресурсы.' },
+    legacy: { name: 'Наследие', icon: 'star', max: 5, base: 2, step: 2, pos: [-2.1, -1.95], links: [],
+      desc: '+10% очков престижа за уровень.' },
+  };
+
+  G.skillCost = function (id, lvl) {
+    const s = G.SKILLS[id];
+    if (s.cost) return s.cost[Math.min(lvl, s.cost.length - 1)];
+    return s.base + s.step * lvl;
+  };
+
+  // Связи паутины в обе стороны
+  G.SKILL_NEIGHBORS = {};
+  for (const id in G.SKILLS) G.SKILL_NEIGHBORS[id] = new Set();
+  for (const id in G.SKILLS) {
+    for (const l of G.SKILLS[id].links) {
+      G.SKILL_NEIGHBORS[id].add(l);
+      G.SKILL_NEIGHBORS[l].add(id);
+    }
+  }
+
+  // Имена областей
+  G.REGION_NOUNS = {
+    forest: [['Лес', 'm'], ['Чаща', 'f'], ['Роща', 'f'], ['Бор', 'm'], ['Дебри', 'p']],
+    mountain: [['Пик', 'm'], ['Скалы', 'p'], ['Хребет', 'm'], ['Утёс', 'm'], ['Ущелье', 'n']],
+    hill: [['Холмы', 'p'], ['Взгорье', 'n'], ['Курган', 'm'], ['Плато', 'n']],
+    coast: [['Берег', 'm'], ['Бухта', 'f'], ['Мыс', 'm'], ['Отмель', 'f'], ['Взморье', 'n'], ['Залив', 'm']],
+    grass: [['Луг', 'm'], ['Долина', 'f'], ['Поляна', 'f'], ['Пустошь', 'f'], ['Поле', 'n'], ['Дол', 'm']],
+  };
+  G.REGION_ADJ = [
+    ['Тихий', 'Тихая', 'Тихое', 'Тихие'],
+    ['Тёмный', 'Тёмная', 'Тёмное', 'Тёмные'],
+    ['Седой', 'Седая', 'Седое', 'Седые'],
+    ['Шепчущий', 'Шепчущая', 'Шепчущее', 'Шепчущие'],
+    ['Пепельный', 'Пепельная', 'Пепельное', 'Пепельные'],
+    ['Лунный', 'Лунная', 'Лунное', 'Лунные'],
+    ['Холодный', 'Холодная', 'Холодное', 'Холодные'],
+    ['Забытый', 'Забытая', 'Забытое', 'Забытые'],
+    ['Мглистый', 'Мглистая', 'Мглистое', 'Мглистые'],
+    ['Дальний', 'Дальняя', 'Дальнее', 'Дальние'],
+    ['Старый', 'Старая', 'Старое', 'Старые'],
+    ['Безмолвный', 'Безмолвная', 'Безмолвное', 'Безмолвные'],
+    ['Серый', 'Серая', 'Серое', 'Серые'],
+    ['Туманный', 'Туманная', 'Туманное', 'Туманные'],
+    ['Северный', 'Северная', 'Северное', 'Северные'],
+    ['Южный', 'Южная', 'Южное', 'Южные'],
+    ['Ветреный', 'Ветреная', 'Ветреное', 'Ветреные'],
+    ['Глухой', 'Глухая', 'Глухое', 'Глухие'],
+    ['Белый', 'Белая', 'Белое', 'Белые'],
+    ['Чёрный', 'Чёрная', 'Чёрное', 'Чёрные'],
+    ['Спящий', 'Спящая', 'Спящее', 'Спящие'],
+    ['Сумрачный', 'Сумрачная', 'Сумрачное', 'Сумрачные'],
+  ];
+})();
