@@ -227,6 +227,45 @@
     '................',
   ];
 
+  S.market = [
+    '................',
+    '................',
+    '................',
+    '.kkkkkkkkkkkkkk.',
+    'kwwggwwggwwggwwk',
+    'kwwggwwggwwggwwk',
+    '.kkkkkkkkkkkkkk.',
+    '..kd........dk..',
+    '..kd.kk..kk.dk..',
+    '..kdkbbkkyykdk..',
+    '.kkkkkkkkkkkkkk.',
+    '.kWWWWWWWWWWWWk.',
+    '.kWgWWgWWgWWgWk.',
+    '.kWWWWWWWWWWWWk.',
+    '.kkkkkkkkkkkkkk.',
+    '................',
+  ];
+
+  // развалины обрушившихся катакомб — того же цвета, что каменная глыба
+  S.node_ruins = [
+    '................',
+    '................',
+    '................',
+    '..kkkk.....kkk..',
+    '..ktsk....ktsk..',
+    '..ksSk....ksSk..',
+    '..ksSk....kSSk..',
+    '..kSSk.kkkkkkk..',
+    '..kkkkktssSk....',
+    '.kkts.ksSSSkkk..',
+    'ktsSskSSSSktsSk.',
+    'kSSSSkkkkkkSSSk.',
+    '.kkkk......kkk..',
+    '................',
+    '................',
+    '................',
+  ];
+
   S.house = [
     '................',
     '................',

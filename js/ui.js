@@ -19,6 +19,7 @@
     { id: 'mason', key: '5', icon: 'mason' },
     { id: 'kitchen', key: '6', icon: 'kitchen' },
     { id: 'mine', key: '7', icon: 'mine' },
+    { id: 'market', key: 'M', icon: 'market' },
     { id: 'manor', key: '8', icon: 'manor' },
     { id: 'tower', key: '9', icon: 'tower' },
     { id: 'obelisk', key: '0', icon: 'obelisk' },
@@ -34,6 +35,7 @@
       this.buildTop();
       this.buildToolbar();
       this.setTool('hand');
+      this.bindMarket();
       setInterval(() => this.refreshTip(), 250);
       G.on('spent', (cost) => {
         for (const r in cost) {
@@ -89,11 +91,11 @@
       if (this.tipEl.innerHTML !== html) { this.tipEl.innerHTML = html; this.moveTip(this.tipX, this.tipY); }
     },
 
-    costHtml(cost) {
+    costHtml(cost, short) {
       const g = G.Game;
       return Object.keys(cost).map((r) => {
         const ok = (g.s.res[r] || 0) >= cost[r];
-        return `<span class="cost ${ok ? '' : 'bad'}">${resIcon(r)}${cost[r]}</span>`;
+        return `<span class="cost ${ok ? '' : 'bad'}">${resIcon(r)}${short ? G.fmtShort(cost[r]) : cost[r]}</span>`;
       }).join(' ');
     },
 
@@ -183,7 +185,8 @@
         <p>• Стройте дома и ведите к ним дороги — без дороги постройки не работают.</p>
         <p>• Зовите жителей за еду: они приплывают по одному. Жители едят — следите за едой.</p>
         <p>• Улучшайте главное здание кнопкой слева внизу: оно открывает новые постройки.</p>
-        <p>• Катакомбы: отправьте жителя внутрь — он принесёт добычу или погибнет.</p>
+        <p>• Катакомбы: отправьте жителя внутрь — он принесёт добычу или погибнет. Опасность каждый раз своя.</p>
+        <p>• Рынок у воды: меняйте ресурсы бартером, торговец может менять сам.</p>
         <p>• Мастерские ставятся рядом с ресурсом и перерабатывают сырьё.</p>
         <p>• Дорога: протяните или кликните начало и конец — путь проложится сам.</p>
         <p class="dim">Мышь: перетаскивание — сдвиг карты, колесо — масштаб, ПКМ / Esc — отмена. Enter — подтвердить. Клавиши 1–0, X, WASD. На телефоне: двумя пальцами — сдвиг и масштаб, долгое нажатие на кнопку — подсказка.</p>`;
@@ -259,6 +262,7 @@
       const d = G.BUILDINGS[t.id];
       let html = `<h4>${d.name}</h4><p>${d.desc}</p><div class="row">Стоимость: ${this.costHtml(g.costOf(t.id))}</div>`;
       if (d.near) html += `<div class="row">Ставить рядом с: <b>${d.near.map((n) => G.NODES[n].name.toLowerCase()).join(' или ')}</b></div>`;
+      if (d.water) html += `<div class="row">Ставить: <b>у воды</b></div>`;
       if (d.input) {
         const io = (o) => Object.keys(o).map((r) => `${o[r]} ${resIcon(r)}`).join(' ');
         html += `<div class="row">Переработка: ${io(d.input)} → ${io(d.output)} за ${d.time} с</div><div class="row dim">Нужен 1 рабочий.</div>`;
@@ -303,9 +307,10 @@
         up.classList.add('poor');
         return;
       }
+      const cost = g.costOfHall(), many = Object.keys(cost).length > 2;
       up.innerHTML = `<span class="rn">${G.roman(lvl + 1)}</span><img class="hs" src="${G.ICON_URL['hall' + (lvl + 1)]}" alt="">
-        <span class="nm">${next.name}</span><span class="ds">Улучшить главное здание</span>
-        <span class="cs">${this.costHtml(g.costOfHall())}</span>`;
+        <span class="nm">${next.name}</span>${many ? '' : '<span class="ds">Улучшить главное здание</span>'}
+        <span class="cs${many ? ' grid' : ''}">${this.costHtml(cost, true)}</span>`;
       up.classList.toggle('poor', !g.canAfford(g.costOfHall()));
     },
     pickTip() {
@@ -379,11 +384,15 @@
       const head = `<div class="region">${reg.name}</div>`;
       const k = w.nodeAt[i];
       const b = g.bldAt.get(i);
+      if (k >= 0 && g.caveGone(k)) {
+        return head + `<h4>${icon('node_ruins', 'big')} Развалины</h4><p>Здесь были катакомбы. Своды рухнули, ходов больше нет.</p>`;
+      }
       if (k >= 0 && w.nodes[k].type === 'cave') {
         const def = G.NODES.cave, e = g.expeditionAt(k);
         return head + `<h4>${icon('node_cave', 'big')} ${def.name}</h4><p>${def.desc}</p>
-          <div class="row">Глубина: <b>${g.caveDepth(k)}</b> · вернётся с шансом <b>${Math.round(g.caveChance(k) * 100)}%</b></div>
-          <div class="row">Поход: ${g.caveTime(k)} с. Чем глубже, тем богаче добыча и опаснее.</div>
+          <div class="row">Ярусов пройдено: <b>${g.caveDepth(k)} из ${g.caveMax(k)}</b></div>
+          <div class="row">Опасность: <b>неизвестна</b> — каждый спуск как повезёт</div>
+          <div class="row">Поход: ${g.caveTime(k)} с. Чем глубже, тем богаче добыча.</div>
           <div class="hint">${e ? `Житель внутри: ещё ${Math.ceil(e.t)} с` : g.idle > 0 ? 'Клик — отправить жителя' : 'Нет свободных жителей'}</div>`;
       }
       if (k >= 0) {
@@ -411,6 +420,11 @@
             <div class="row">Состояние: <b class="${(b.w && b.stalled) || !b.on ? 'bad' : ''}">${!b.on ? 'нет дороги' : !b.w ? 'нет рабочего' : b.stalled ? 'не хватает сырья' : 'работает'}</b></div>
             <div class="hint">${b.w ? 'Клик — снять рабочего' : g.idle > 0 ? 'Клик — поставить рабочего' : 'Нет свободных жителей'}</div>`;
         }
+        if (b.t === 'market') {
+          const m = g.s.market;
+          body += `<div class="row">Торговец: <b>${b.w ? 'есть' : 'нет'}</b>${m.auto ? ` · авто: ${resIcon(m.from)} → ${resIcon(m.to)}` : ''}</div>
+            <div class="hint">Клик — открыть рынок</div>`;
+        }
         if (b.t === 'tower') body += `<div class="row">Авторазведка: +${def.autoclick} клик/с</div>`;
         if (b.t === 'obelisk') body += `<div class="row">+${Math.round(def.prestige * 100)}% престижа при отплытии</div>`;
         return head + body;
@@ -435,6 +449,88 @@
           : [{ label: 'Понятно', primary: true }],
         onClose: onCancel,
       });
+    },
+
+    // ---------- рынок: бартер и авто-обмен
+    openMarket(i) {
+      this.marketI = i;
+      this.mkAmt = this.mkAmt || 10;
+      $('#market').classList.add('show');
+      this.renderMarket();
+      clearInterval(this.mkTimer);
+      this.mkTimer = setInterval(() => this.renderMarket(true), 500);
+    },
+    closeMarket() {
+      $('#market').classList.remove('show');
+      clearInterval(this.mkTimer);
+    },
+    renderMarket(soft) {
+      const g = G.Game, m = g.s.market, box = $('#market .mk-box');
+      const b = g.bldAt.get(this.marketI);
+      if (!b) { this.closeMarket(); return; }
+      const amtOf = (a) => (a === 'half' ? Math.floor(g.s.res[m.from] / 2) : a === 'all' ? Math.floor(g.s.res[m.from]) : a);
+      const give = Math.min(amtOf(this.mkAmt), Math.floor(g.s.res[m.from]));
+      const rate = g.tradeRate(m.from, m.to);
+      const get = Math.floor(give * rate);
+      const resBtns = (side) => G.RES_ORDER.map((r) => `<button class="mk-r ${m[side] === r ? 'sel' : ''}" data-side="${side}" data-r="${r}" title="${G.RES[r].name}">${resIcon(r)}<span>${G.fmt(g.s.res[r])}</span></button>`).join('');
+      const per = rate >= 1 ? `1 ${resIcon(m.from)} → ${rate.toFixed(2)} ${resIcon(m.to)}` : `${(1 / rate).toFixed(1)} ${resIcon(m.from)} → 1 ${resIcon(m.to)}`;
+      const sp = g.autoTradeSpeed();
+      const html = `
+        <div class="mk-head"><h2>${icon('market', 'big')} Рынок</h2><button class="btn icon-only mk-x" aria-label="Закрыть">×</button></div>
+        <p class="dim">Бартер по курсу добычи: что дольше добывать, то дороже. Рынок берёт 20%.</p>
+        ${b.on ? '' : '<p class="bad">Нет дороги к главному зданию — рынок закрыт.</p>'}
+        <div class="mk-lab">Отдаю</div><div class="mk-res">${resBtns('from')}</div>
+        <div class="mk-lab">Получаю</div><div class="mk-res">${resBtns('to')}</div>
+        <div class="mk-rate">${m.from === m.to ? '<span class="bad">Выберите разные ресурсы</span>' : 'Курс: ' + per}</div>
+        <div class="mk-amt">${[10, 50, 100, 500, 'half', 'all'].map((a) => `<button class="btn small ${this.mkAmt === a ? 'sel' : ''}" data-amt="${a}">${a === 'half' ? 'половину' : a === 'all' ? 'всё' : a}</button>`).join('')}</div>
+        <button class="btn primary mk-go" ${give > 0 && get > 0 && b.on && m.from !== m.to ? '' : 'disabled'}>Обменять ${give} ${resIcon(m.from)} → ${get} ${resIcon(m.to)}</button>
+        <div class="mk-auto">
+          <label class="mk-check"><input type="checkbox" id="mk-auto" ${m.auto ? 'checked' : ''}> Авто-обмен ${resIcon(m.from)} → ${resIcon(m.to)}</label>
+          <div class="mk-keep">Оставлять не меньше <button class="btn small" data-keep="-">−</button><b>${m.keep}</b><button class="btn small" data-keep="+">+</button> ${resIcon(m.from)}</div>
+          <div class="mk-trader">Торговец: <b>${b.w ? 'на месте' : 'нет'}</b> <button class="btn small mk-worker">${b.w ? 'Снять' : 'Поставить'}</button></div>
+          <div class="dim">${sp > 0 ? `Скорость: ${sp.toFixed(2)} ${resIcon(m.from)}/с` : 'Для авто-обмена нужен торговец на рынке с дорогой.'}</div>
+        </div>`;
+      if (soft && box.dataset.html === html) return;
+      if (soft && box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+      box.dataset.html = html;
+      box.innerHTML = html;
+    },
+    bindMarket() {
+      const root = $('#market');
+      root.addEventListener('click', (e) => {
+        if (e.target === root) { this.closeMarket(); return; }
+        const g = G.Game, m = g.s.market;
+        const t = e.target.closest('button, input');
+        if (!t) return;
+        if (t.classList.contains('mk-x')) { this.closeMarket(); return; }
+        if (t.dataset.side) { m[t.dataset.side] = t.dataset.r; G.Audio.tick(); }
+        else if (t.dataset.amt) { this.mkAmt = isNaN(+t.dataset.amt) ? t.dataset.amt : +t.dataset.amt; G.Audio.tick(); }
+        else if (t.dataset.keep) {
+          const steps = [0, 10, 25, 50, 100, 200, 500, 1000, 2000, 5000];
+          let idx = steps.indexOf(m.keep); if (idx < 0) idx = 3;
+          m.keep = steps[G.clamp(idx + (t.dataset.keep === '+' ? 1 : -1), 0, steps.length - 1)];
+          G.Audio.tick();
+        } else if (t.classList.contains('mk-go')) {
+          const amt = this.mkAmt === 'half' ? Math.floor(g.s.res[m.from] / 2) : this.mkAmt === 'all' ? Math.floor(g.s.res[m.from]) : this.mkAmt;
+          const r = g.trade(m.from, m.to, Math.min(amt, Math.floor(g.s.res[m.from])));
+          if (r.ok) { G.Audio.coin(); this.toast(`Обмен: −${r.give} ${resIcon(m.from)} +${r.get} ${resIcon(m.to)}`); }
+          else { G.Audio.error(); this.toast(r.reason, 'bad'); }
+        } else if (t.classList.contains('mk-worker')) {
+          const r = g.toggleBuilding(this.marketI);
+          if (!r.ok) { G.Audio.error(); this.toast(r.reason, 'bad'); } else r.on ? G.Audio.assign() : G.Audio.unassign();
+        } else if (t.id === 'mk-auto') { m.auto = t.checked; G.Audio.tick(); }
+        this.renderMarket();
+      });
+    },
+
+    // карточка события (катакомбы): не останавливает игру, закрывается кнопкой
+    event(opts) {
+      const card = el('div', 'event ' + (opts.kind || ''));
+      card.innerHTML = `<div class="ev-title">${opts.title}</div><p>${opts.text}</p>${opts.loot ? `<div class="ev-loot">${opts.loot}</div>` : ''}<button class="btn small">Понятно</button>`;
+      card.querySelector('button').onclick = () => card.remove();
+      $('#events').appendChild(card);
+      const all = $('#events').children;
+      if (all.length > 3) all[0].remove();
     },
 
     // ---------- тосты и модальные окна

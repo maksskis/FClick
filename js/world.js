@@ -344,6 +344,8 @@
       }
     }
 
+    for (const n of nodes) if (n.type === 'cave') n.maxDepth = 2 + Math.floor(rnd() * 4);
+
     // место для работника у рыбного места — соседняя клетка суши
     for (const n of nodes) {
       if (n.type !== 'fish') continue;

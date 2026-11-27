@@ -32,8 +32,12 @@
       G.Audio.coin();
       G.UI.toast(`${ic('ic_person')} Новый житель прибыл на остров`);
     });
+    let hungerToastAt = -1e9;
     G.on('hunger', (on) => {
-      if (on && !G.offline) G.UI.toast(`${ic('ic_food')} Еда кончилась: жители голодают и работают вдвое медленнее`, 'bad');
+      // не чаще раза в 30 секунд, даже если еда скачет около нуля
+      if (!on || G.offline || performance.now() - hungerToastAt < 30000) return;
+      hungerToastAt = performance.now();
+      G.UI.toast(`${ic('ic_food')} Еда кончилась: жители голодают и работают вдвое медленнее`, 'bad');
     });
     G.on('hallUp', (lvl) => {
       const g = G.Game, w = g.w, un = g.unlocksAt(lvl).map((t) => G.BUILDINGS[t].name.toLowerCase());
@@ -41,21 +45,39 @@
       puff(w.hallX, w.hallY);
       G.UI.toast(`Главное здание: ${g.hallName()} ${G.roman(lvl)}${un.length ? '. Открыто: ' + un.join(', ') : ''}`);
     });
+    const WIN = [
+      'Житель спустился по скользким ступеням и нашёл забытую кладовую.',
+      'За обвалом в нише лежал истлевший мешок с добром.',
+      'Под треснувшей плитой оказался тайник древних поселенцев.',
+      'Узкий ход вывел к подземному складу. Факел догорал, но он успел.',
+      'В темноте блеснуло что-то. Житель вернулся с полными руками.',
+    ];
+    const LOSE = [
+      'Из темноты донёсся гул обвала. Житель не вернулся.',
+      'Факел погас на нижнем ярусе. Больше его никто не видел.',
+      'Внизу что-то шевельнулось. Утром у входа нашли лишь его шапку.',
+      'Житель свернул не в тот коридор и заблудился навсегда.',
+      'Вода хлынула из трещины и затопила ход.',
+    ];
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
     G.on('expedition', (e) => {
       const n = G.Game.w.nodes[e.k];
-      if (!G.offline) {
-        if (e.ok) {
-          const parts = Object.keys(e.loot).map((r) => `${ic('ic_' + r)}+${e.loot[r]}`).join(' ');
-          G.Audio.coin();
-          G.UI.toast(`Житель вернулся из катакомб: ${parts}${e.relic ? ` и реликвию: +1 ${ic('ic_star')}` : ''}`);
-        } else {
-          G.Audio.error();
-          G.UI.toast(`${ic('ic_person')} Житель не вернулся из катакомб…`, 'bad');
-        }
+      if (e.ok) {
+        const parts = Object.keys(e.loot).map((r) => `<span class="cost">${ic('ic_' + r)}+${e.loot[r]}</span>`).join(' ');
+        if (!G.offline) G.Audio.coin();
+        G.UI.event({
+          title: e.final ? 'Катакомбы: сокровищница!' : `Катакомбы · ярус ${e.depth} из ${e.max}`,
+          text: e.final ? 'Житель дошёл до самого дна и нашёл сокровищницу. Едва он выбрался, своды рухнули — от катакомб остались развалины.' : pick(WIN),
+          loot: parts + (e.relic ? ` <span class="cost">${ic('ic_star')}+1 реликвия</span>` : ''),
+        });
+        R.addFloat(n.x * TS + 8, n.y * TS, '', { parts: Object.keys(e.loot).map((r) => ({ icon: 'ic_' + r, text: '+' + e.loot[r] })), size: 17, life: 2 });
+      } else {
+        if (!G.offline) G.Audio.error();
+        G.UI.event({ title: `Катакомбы · ярус ${e.depth} из ${e.max}`, text: pick(LOSE), loot: `<span class="cost bad">${ic('ic_person')}−1 житель</span>`, kind: 'bad' });
+        R.addFloat(n.x * TS + 8, n.y * TS, 'не вернулся', { size: 17, color: '#ee7a72', life: 2 });
       }
-      if (e.ok) R.addFloat(n.x * TS + 8, n.y * TS, '', { parts: Object.keys(e.loot).map((r) => ({ icon: 'ic_' + r, text: '+' + e.loot[r] })), size: 17, life: 2 });
-      else R.addFloat(n.x * TS + 8, n.y * TS, 'не вернулся', { size: 17, color: '#ee7a72', life: 2 });
     });
+    G.on('caveGone', (k) => { R.collapseFx(k); G.Audio.build(); });
     G.on('colonized', () => setTimeout(() => G.UI.askVoyage(true), 900));
 
     G.Game.s = G.Game.freshState();
@@ -149,6 +171,7 @@
         return;
       }
       const b = g.bldAt.get(i);
+      if (b && b.t === 'market') { G.Audio.tick(); G.UI.openMarket(i); return; }
       if (b && G.BUILDINGS[b.t].worker) {
         const r = g.toggleBuilding(i);
         if (!r.ok) return err(r.reason);
@@ -336,12 +359,16 @@
 
     const keys = {};
     window.addEventListener('keydown', (e) => {
+      if (document.getElementById('market').classList.contains('show')) {
+        if (e.key === 'Escape') G.UI.closeMarket();
+        return;
+      }
       if (G.Prestige.mode || document.getElementById('modal').classList.contains('show')) {
         if (e.key === 'Escape') G.UI.closeModal();
         if (e.key === 'Enter') { const b = document.querySelector('#modal.show .btn.primary'); if (b) { e.preventDefault(); b.click(); } }
         return;
       }
-      const map = { '1': 'hand', '2': 'road', '3': 'house', '4': 'sawmill', '5': 'mason', '6': 'kitchen', '7': 'mine', '8': 'manor', '9': 'tower', '0': 'obelisk', x: 'demolish', 'ч': 'demolish' };
+      const map = { '1': 'hand', '2': 'road', '3': 'house', '4': 'sawmill', '5': 'mason', '6': 'kitchen', '7': 'mine', m: 'market', 'ь': 'market', '8': 'manor', '9': 'tower', '0': 'obelisk', x: 'demolish', 'ч': 'demolish' };
       const k = e.key.toLowerCase();
       if (map[k]) { G.UI.setTool(map[k]); return; }
       if (e.key === 'Escape') { if (R.roadStart >= 0) cancelRoad(); else G.UI.setTool('hand'); return; }

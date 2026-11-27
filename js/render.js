@@ -114,7 +114,20 @@
       }
       ctx.putImageData(img, 0, 0);
       // ресурсные точки — единственное цветное на карте
-      for (const n of w.nodes) ctx.drawImage(G.SPR['node_' + n.type], n.x * TS, n.y * TS);
+      for (let k = 0; k < w.nodes.length; k++) {
+        const n = w.nodes[k];
+        ctx.drawImage(G.SPR[G.Game.caveGone(k) ? 'node_ruins' : 'node_' + n.type], n.x * TS, n.y * TS);
+      }
+    },
+
+    // катакомбы обрушились: перерисовать слой и поднять пыль
+    collapseFx(k) {
+      const n = G.Game.w.nodes[k];
+      this.buildStatic();
+      this.redrawAll();
+      for (let j = 0; j < 30; j++) {
+        this.sparks.push({ x: n.x * TS + Math.random() * TS, y: n.y * TS + 4 + Math.random() * 12, t: 0, life: 0.6 + Math.random() * 0.8, vy: -3 - Math.random() * 10, c: '#8d98a6' });
+      }
     },
 
     redrawAll() {
@@ -440,6 +453,7 @@
       for (const r of w.regions) {
         if (!g.explorable(r.id)) continue;
         for (const k of w.regionNodes[r.id]) {
+          if (g.caveGone(k)) continue;
           const n = w.nodes[k];
           ctx.drawImage(G.SPR['node_' + n.type], n.x * TS, n.y * TS);
         }

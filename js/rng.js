@@ -91,6 +91,12 @@
     return (n < 0 ? '-' : '') + (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2)) + units[u];
   };
 
+  G.fmtShort = function (n) {
+    if (n < 1000) return String(Math.floor(n));
+    const k = n / 1000;
+    return (k >= 10 ? Math.round(k) : Math.round(k * 10) / 10) + 'K';
+  };
+
   G.fmtRate = function (r) {
     const a = Math.abs(r);
     const s = a >= 100 ? a.toFixed(0) : a >= 10 ? a.toFixed(1) : a.toFixed(2);
