@@ -192,6 +192,7 @@
       s.caveDepth = {};
       s.ships = [];
       s.monster = null;
+      s.savedAt = Date.now(); // новый остров: досчитывать время отсутствия не нужно
       this.buildRuntime();
       // Попутный ветер: сразу открыть самые дешёвые соседние области
       for (let n = 0; n < this.skill('wind'); n++) {

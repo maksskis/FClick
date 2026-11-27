@@ -16,6 +16,8 @@
       G.UI.hideTip();
     });
     G.on('reveal', ({ rid, silent, auto, finds }) => {
+      // пока досчитывается время отсутствия, туман перерисуем один раз в конце
+      if (G.offline) { G.offlineReveals = (G.offlineReveals || 0) + 1; return; }
       R.buildFog();
       if (silent) return;
       R.revealFx(rid);
@@ -94,7 +96,7 @@
         R.addFloat(n.x * TS + 8, n.y * TS, G.L('не вернулся', 'lost'), { size: 17, color: '#ee7a72', life: 2 });
       }
     });
-    G.on('caveGone', (k) => { R.collapseFx(k); G.Audio.build(); });
+    G.on('caveGone', (k) => { if (G.offline) { R.buildStatic(); R.redrawAll(); return; } R.collapseFx(k); G.Audio.build(); });
     // чудовище из руин
     G.on('monster', ({ k }) => {
       if (G.offline) return;
@@ -145,7 +147,8 @@
     const loaded = G.Game.load();
     if (loaded) {
       G.emit('world');
-      offline();
+      // сбой при досчёте не должен оставлять чёрный экран: игра продолжится без него
+      try { offline(); } catch (e) { G.offline = false; console.error('offline', e); }
     } else {
       G.Game.newIsland(G.Game.randomSeed());
     }
@@ -188,9 +191,11 @@
     if (secs < 30) return;
     const before = Object.assign({}, g.s.res);
     G.offline = true;
-    for (let k = 0; k < secs; k++) g.update(1);
-    G.offline = false;
+    G.offlineReveals = 0;
+    try { for (let k = 0; k < secs; k++) g.update(1); } finally { G.offline = false; }
+    if (G.offlineReveals) R.buildFog();
     const parts = [];
+    if (G.offlineReveals) parts.push(`${G.L('открыто областей', 'areas revealed')}: ${G.offlineReveals}`);
     for (const r of G.RES_ORDER) {
       const d = Math.floor(g.s.res[r] - before[r]);
       if (d > 0) parts.push(`<img class="ic" src="${G.ICON_URL['ic_' + r]}">+${G.fmt(d)}`);
