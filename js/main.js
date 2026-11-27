@@ -18,6 +18,8 @@
     G.on('reveal', ({ rid, silent, auto, finds }) => {
       // пока досчитывается время отсутствия, туман перерисуем один раз в конце
       if (G.offline) { G.offlineReveals = (G.offlineReveals || 0) + 1; return; }
+      // «Попутный ветер» открывает области ещё до того, как нарисована карта — туман будет построен вместе с ней
+      if (!R.fogC) return;
       R.buildFog();
       if (silent) return;
       R.revealFx(rid);

@@ -2,7 +2,7 @@
 (function () {
   const G = (window.G = window.G || {});
   const B = G.BAL;
-  const SAVE_KEY = 'fclick_save_v1';
+  const SAVE_KEY = 'fclick_save_v2'; // v2: сброс всех сохранений (старое лежит под fclick_save_v1 и больше не читается)
   const SAVE_V = 4; // v4: еда по видам, 10 видов острова — остров из старой версии не совместим (престиж сохраняется)
 
   // --- простая шина событий

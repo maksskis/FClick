@@ -69,6 +69,7 @@
     },
 
     buildStatic() {
+      if (!this.staticC) return;
       const w = G.Game.w, W = w.W, H = w.H, seed = w.seed;
       const ctx = this.staticC.getContext('2d');
       const img = ctx.createImageData(W * TS, H * TS);
@@ -128,6 +129,7 @@
 
     // катакомбы обрушились: перерисовать слой и поднять пыль
     collapseFx(k) {
+      if (!this.staticC) return;
       const n = G.Game.w.nodes[k];
       this.buildStatic();
       this.redrawAll();
@@ -137,6 +139,7 @@
     },
 
     redrawAll() {
+      if (!this.worldC) return;
       const ctx = this.worldC.getContext('2d');
       ctx.clearRect(0, 0, this.worldC.width, this.worldC.height);
       ctx.drawImage(this.staticC, 0, 0);
@@ -146,6 +149,7 @@
     },
 
     redrawTile(i) {
+      if (!this.worldC) return;
       const g = G.Game, w = g.w;
       const ctx = this.worldC.getContext('2d');
       const x = i % w.W, y = (i / w.W) | 0;
@@ -223,6 +227,7 @@
     },
 
     buildFog() {
+      if (!this.fogC) return; // карта ещё не создана
       const g = G.Game, w = g.w, W = w.W, H = w.H;
       const ctx = this.fogC.getContext('2d');
       const img = ctx.createImageData(W * TS, H * TS);
