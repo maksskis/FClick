@@ -26,6 +26,7 @@
       G.UI.toast(`Открыта область «${reg.name}»${found.length ? ': ' + found.join(', ') : ''}${auto ? ' (дозорные)' : ''}`);
     });
     G.on('tile', (i) => R.redrawTile(i));
+    G.on('roadsVisual', () => { if (R.worldC) R.redrawAll(); });
     const ic = (n) => `<img class="ic" src="${G.ICON_URL[n]}">`;
     G.on('arrived', () => {
       if (G.offline) return;
@@ -147,6 +148,7 @@
     if (!g.s.revealed[rid]) {
       const r = g.exploreClick(rid);
       if (!r.ok) { R.addFloat(wx, wy, 'Слишком далеко', { color: '#9a9893', size: 14 }); G.Audio.error(); return; }
+      if (!r.revealed) g.kingScout(rid, x, y);
       if (r.crit) {
         R.addFloat(wx, wy - 4, 'КРИТ +' + r.amt, { size: 24, life: 1.3 });
         G.Audio.crit();

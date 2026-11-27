@@ -160,6 +160,7 @@
     buildRuntime() {
       const s = this.s, w = this.w, N = w.W * w.H;
       this.rates = {}; this.acc = {}; this.accT = 0; this.fed = 0; this.fedNow = false; this.hungry = false;
+      this.entKey = undefined;
       this.flows = {}; this.flowAcc = {};
       this.hallSet = new Set(w.hallTiles);
       this.roads = new Uint8Array(N);
@@ -262,7 +263,42 @@
       }
       for (let k = 0; k < this.nodeW.length; k++) if (this.nodeW[k]) workers++;
       workers += this.s.exp.length;
+      this.computeEntrances();
       this.cap = cap; this.workers = workers; this.towers = towers; this.obelisks = obelisks;
+    },
+
+    // У постройки один вход: дорога снизу (там дверь), иначе сбоку, иначе сверху.
+    // Рисуется только этот подход — остальные соседние дороги здание не «трогают».
+    computeEntrances() {
+      const w = this.w, W = w.W, H = w.H;
+      const ent = new Map();
+      for (const [i, b] of this.bldAt) {
+        const tiles = b.t === 'hall' ? w.hallTiles : [i];
+        const own = new Set(tiles);
+        let best = -1, bs = -Infinity;
+        for (const t of tiles) {
+          const x = t % W, y = (t / W) | 0;
+          for (const [dx, dy, pri] of [[0, 1, 4], [-1, 0, 2], [1, 0, 2], [0, -1, 1]]) {
+            const nx = x + dx, ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+            const j = ny * W + nx;
+            if (own.has(j) || !this.roads[j]) continue;
+            const sc = (this.roadConn[j] ? 100 : 0) + pri * 10 - nx * 0.01;
+            if (sc > bs) { bs = sc; best = j; }
+          }
+        }
+        if (best >= 0) ent.set(i, best);
+      }
+      const key = [...ent].join(';');
+      const changed = this.entKey !== undefined && this.entKey !== key;
+      this.entrance = ent;
+      this.entKey = key;
+      if (changed) G.emit('roadsVisual');
+    },
+    // ведёт ли дорога road в здание на клетке j (для отрисовки)
+    isEntrance(road, j) {
+      const anchor = this.hallSet.has(j) ? this.w.hall : j;
+      return !!this.entrance && this.entrance.get(anchor) === road;
     },
 
     connected(i) {
@@ -845,6 +881,8 @@
 
     spawnPeople() {
       this.people = [];
+      const h = this.homePos();
+      this.king = { x: h.x - 12, y: h.y, path: [], t: 0, flip: false, mode: 'idle', idleT: 0, rid: -1, stand: -1, dir: [0, 0] };
       for (let k = 0; k < this.nodeW.length; k++) if (this.nodeW[k]) this.people.push(this.makePerson({ kind: 'node', k }));
       for (const [i, b] of this.bldAt) if (b.w) this.people.push(this.makePerson({ kind: 'bld', i }));
       for (const e of this.s.exp) { const p = this.makePerson({ kind: 'cave', k: e.k }); p.inside = true; this.people.push(p); }
@@ -929,7 +967,97 @@
       return this.homePos();
     },
 
+    // ---------- король: подходит к краю области, по которой кликают, и разведывает её, не заходя в туман
+    kingTile() {
+      const T = G.TILE, w = this.w, k = this.king;
+      return Math.floor((k.y + 6) / T) * w.W + Math.floor(k.x / T);
+    },
+    kingPath(from, to, endX, endY) {
+      const w = this.w, W = w.W, T = G.TILE;
+      const ok = (i) => w.land[i] && this.isRevealedTile(i);
+      const prev = new Int32Array(w.W * w.H).fill(-2);
+      const q = [from];
+      prev[from] = -1;
+      for (let k = 0; k < q.length; k++) {
+        const c = q[k];
+        if (c === to) break;
+        const x = c % W, y = (c / W) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= w.H) continue;
+          const j = ny * W + nx;
+          if (prev[j] !== -2 || !ok(j)) continue;
+          prev[j] = c;
+          q.push(j);
+        }
+      }
+      const pts = [];
+      if (prev[to] !== -2) {
+        for (let c = to; c !== -1 && c !== from; c = prev[c]) pts.push({ x: (c % W) * T + 8, y: ((c / W) | 0) * T + 6 });
+        pts.reverse();
+      }
+      if (pts.length) pts.pop();
+      pts.push({ x: endX, y: endY });
+      return pts;
+    },
+    kingScout(rid, cx, cy) {
+      const w = this.w, W = w.W, k = this.king, T = G.TILE;
+      if (!k) return;
+      let best = -1, bd = Infinity, dir = [0, 0];
+      for (const i of w.regions[rid].tiles) {
+        const x = i % W, y = (i / W) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= w.H) continue;
+          const j = ny * W + nx;
+          if (!w.land[j] || !this.isRevealedTile(j)) continue;
+          const d = (nx - cx) ** 2 + (ny - cy) ** 2;
+          if (d < bd) { bd = d; best = j; dir = [-dx, -dy]; }
+        }
+      }
+      if (best < 0) return;
+      // тот же край той же области — не дёргаемся
+      if (k.rid === rid && k.stand >= 0) {
+        const ddx = Math.abs((best % W) - (k.stand % W)), ddy = Math.abs(((best / W) | 0) - ((k.stand / W) | 0));
+        if (ddx <= 1 && ddy <= 1) return;
+      }
+      k.rid = rid; k.stand = best; k.dir = dir; k.mode = 'walk'; k.idleT = 0;
+      const ex = (best % W) * T + 8 + dir[0] * 4, ey = ((best / W) | 0) * T + 6 + dir[1] * 3;
+      k.path = this.kingPath(this.kingTile(), best, ex, ey);
+    },
+    updateKing(dt) {
+      const k = this.king;
+      if (!k) return;
+      k.t += dt;
+      if (k.path.length) {
+        const p = k.path[0], dx = p.x - k.x, dy = p.y - k.y, d = Math.hypot(dx, dy);
+        const st = Math.min(d, 34 * dt);
+        if (d > 0.5) { k.x += (dx / d) * st; k.y += (dy / d) * st; if (Math.abs(dx) > 0.3) k.flip = dx < 0; }
+        if (d <= 0.6) k.path.shift();
+        k.moving = true;
+        if (!k.path.length) {
+          k.moving = false;
+          if (k.mode === 'walk') { k.mode = 'scout'; if (k.dir[0]) k.flip = k.dir[0] < 0; }
+          else k.mode = 'idle';
+        }
+        return;
+      }
+      k.moving = false;
+      if (k.mode === 'scout' && this.s.revealed[k.rid]) { k.mode = 'done'; k.idleT = 0; }
+      if (k.mode === 'done') {
+        k.idleT += dt;
+        if (k.idleT > 6) {
+          // никто не кликает — король возвращается к главному зданию
+          const h = this.homePos(), T = G.TILE, w = this.w;
+          const tile = Math.floor(h.y / T) * w.W + Math.floor(h.x / T);
+          k.path = this.kingPath(this.kingTile(), tile, h.x - 12, h.y);
+          k.mode = 'home'; k.rid = -1; k.stand = -1;
+        }
+      }
+    },
+
     updatePeople(dt) {
+      this.updateKing(dt);
       for (const p of this.people) {
         p.t += dt;
         const dx = p.tx - p.x, dy = p.ty - p.y;

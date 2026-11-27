@@ -175,7 +175,8 @@
       const link = (nx, ny) => {
         if (nx < 0 || ny < 0 || nx >= w.W || ny >= w.H) return false;
         const j = ny * w.W + nx;
-        return g.roads[j] || g.isBldTile(j);
+        if (g.roads[j]) return true;
+        return g.isBldTile(j) && g.isEntrance(i, j);
       };
       const L = link(x - 1, y), Rr = link(x + 1, y), U = link(x, y - 1), D = link(x, y + 1);
       const inside = (px, py) => {
@@ -342,6 +343,7 @@
       this.drawWater(ctx, dt, tx0, ty0, tx1, ty1);
       this.drawWorkFx(ctx, dt);
       this.drawPeople(ctx);
+      this.drawKing(ctx);
 
       ctx.drawImage(this.fogC, 0, 0);
       this.drawRevealAnims(ctx, dt);
@@ -437,6 +439,15 @@
         } else frame = 0;
         G.drawPerson(ctx, Math.round(p.x), Math.round(p.y), frame, p.flip, tool);
       }
+    },
+
+    drawKing(ctx) {
+      const k = G.Game.king;
+      if (!k) return;
+      let frame = 0;
+      if (k.moving) frame = Math.abs(Math.floor(k.t * 7)) % 2;
+      else if (k.mode === 'scout') frame = 2 + (Math.abs(Math.floor(k.t * 1.6)) % 2);
+      G.drawKing(ctx, Math.round(k.x), Math.round(k.y), frame, k.flip);
     },
 
     drawRevealAnims(ctx, dt) {

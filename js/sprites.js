@@ -737,6 +737,41 @@
   }
   const PERSON = [0, 1, 2, 3].map(personPixels);
 
+  // Король (это вы): та же фигурка, плюс золотая корона и красный плащ за спиной.
+  // Кадры: 0,1 — ходьба, 2,3 — разведка с подзорной трубой
+  const KING = [0, 1, 2, 3].map((frame) => {
+    const body = [[-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1], [0, 2], [-1, 3], [0, 3], [1, 3], [0, 4]];
+    const crown = [[-1, -2], [1, -2], [-1, -1], [0, -1], [1, -1]];
+    const cloak = [[-1, 2], [-2, 3], [-2, 4], [-1, 4], [-2, 5], [-3, 5], [-3, 6], [-2, 6]];
+    const tool = [];
+    if (frame === 0) body.push([2, 3], [-1, 5], [1, 5], [-1, 6], [1, 6]);
+    else if (frame === 1) body.push([2, 4], [0, 5], [0, 6], [1, 6]);
+    else {
+      body.push([-1, 5], [1, 5], [-1, 6], [1, 6], [2, 2], [2, 1]);
+      if (frame === 2) tool.push([2, 0], [3, 0], [4, 0]);
+      else tool.push([2, 0], [3, -1], [4, -1]);
+    }
+    if (frame === 3) crown.push([0, -2]);
+    return { body, crown, cloak, tool };
+  });
+  G.drawKing = function (ctx, x, y, frame, flip) {
+    const f = flip ? -1 : 1, K = KING[frame];
+    const all = K.body.concat(K.crown, K.cloak, K.tool);
+    ctx.fillStyle = 'rgba(6,7,12,0.55)';
+    ctx.fillRect(x - 3, y + 7, 7, 1);
+    ctx.fillStyle = PAL.k;
+    for (const [dx, dy] of all) {
+      const X = x + dx * f, Y = y + dy;
+      ctx.fillRect(X - 1, Y, 1, 1); ctx.fillRect(X + 1, Y, 1, 1);
+      ctx.fillRect(X, Y - 1, 1, 1); ctx.fillRect(X, Y + 1, 1, 1);
+    }
+    const put = (list, col) => { ctx.fillStyle = col; for (const [dx, dy] of list) ctx.fillRect(x + dx * f, y + dy, 1, 1); };
+    put(K.cloak, PAL.r);
+    put(K.body, PAL.w);
+    put(K.crown, PAL.y);
+    put(K.tool, PAL.g);
+  };
+
   G.drawPerson = function (ctx, x, y, frame, flip, tool) {
     const f = flip ? -1 : 1;
     const { px, tool: tp } = PERSON[frame];
