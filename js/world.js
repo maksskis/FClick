@@ -127,6 +127,142 @@
       }
     }
 
+    // --- ландшафт: непроходимые гряды гор, реки и пруды. Возле места высадки их нет
+    const mount = new Uint8Array(N), inland = new Uint8Array(N);
+    const dw0 = new Int16Array(N).fill(999);
+    {
+      const q = [];
+      for (let i = 0; i < N; i++) if (!land[i]) { dw0[i] = 0; q.push(i); }
+      for (let k = 0; k < q.length; k++) {
+        const c = q[k], cx = c % W, cy = (c / W) | 0;
+        for (const [dx, dy] of D4) {
+          const x = cx + dx, y = cy + dy;
+          if (!inb(x, y)) continue;
+          const j = idx(x, y);
+          if (dw0[j] > dw0[c] + 1) { dw0[j] = dw0[c] + 1; q.push(j); }
+        }
+      }
+    }
+    // точка высадки: суша ближе к центру карты и не у самого берега
+    let startPt = -1;
+    {
+      let sp = Infinity;
+      for (let i = 0; i < N; i++) {
+        if (!land[i]) continue;
+        const x = i % W, y = (i / W) | 0;
+        const d = ((x - W / 2) / W) ** 2 + ((y - H / 2) / H) ** 2 - Math.min(dw0[i], 6) * 0.004;
+        if (d < sp) { sp = d; startPt = i; }
+      }
+    }
+    const sx0 = startPt % W, sy0 = (startPt / W) | 0;
+    const nearStart = (i, r) => Math.abs((i % W) - sx0) <= r && Math.abs(((i / W) | 0) - sy0) <= r;
+    const walk = (i) => land[i] && !mount[i];
+    {
+      const sK = Math.floor(rnd() * 1e9);
+      const ridge = new Float32Array(N), ok = (i) => land[i] && dw0[i] >= 3 && !nearStart(i, 6);
+      const cand = [];
+      for (let i = 0; i < N; i++) {
+        if (!ok(i)) continue;
+        const x = i % W, y = (i / W) | 0;
+        ridge[i] = 1 - Math.abs(G.fbm(x / 9, y / 9, sK, 3) * 2 - 1) + (elev[i] - landThr) * 0.6;
+        cand.push(ridge[i]);
+      }
+      if (cand.length) {
+        const thr = percentile(cand, type.mountains ? 0.76 : 0.88);
+        for (let i = 0; i < N; i++) if (ok(i) && ridge[i] >= thr) mount[i] = 1;
+      }
+      // одиночные скалы убираем — горы идут грядами
+      for (let i = 0; i < N; i++) {
+        if (!mount[i]) continue;
+        const x = i % W, y = (i / W) | 0;
+        let n = 0;
+        for (const [dx, dy] of D4) if (inb(x + dx, y + dy) && mount[idx(x + dx, y + dy)]) n++;
+        if (!n) mount[i] = 0;
+      }
+      // проход должен быть везде: если гряда отрезала кусок суши — прорубаем перевал
+      for (let guard = 0; guard < 80; guard++) {
+        const reach = new Uint8Array(N), q = [startPt];
+        reach[startPt] = 1;
+        for (let k = 0; k < q.length; k++) {
+          const c = q[k], cx = c % W, cy = (c / W) | 0;
+          for (const [dx, dy] of D4) {
+            const x = cx + dx, y = cy + dy;
+            if (!inb(x, y)) continue;
+            const j = idx(x, y);
+            if (!reach[j] && walk(j)) { reach[j] = 1; q.push(j); }
+          }
+        }
+        let lost = -1;
+        for (let i = 0; i < N; i++) if (walk(i) && !reach[i]) { lost = i; break; }
+        if (lost < 0) break;
+        const prev = new Int32Array(N).fill(-2), q2 = [lost];
+        prev[lost] = -1;
+        let hit = -1;
+        for (let k = 0; k < q2.length && hit < 0; k++) {
+          const c = q2[k], cx = c % W, cy = (c / W) | 0;
+          for (const [dx, dy] of D4) {
+            const x = cx + dx, y = cy + dy;
+            if (!inb(x, y)) continue;
+            const j = idx(x, y);
+            if (!land[j] || prev[j] !== -2) continue;
+            prev[j] = c;
+            if (reach[j]) { hit = j; break; }
+            q2.push(j);
+          }
+        }
+        if (hit < 0) break;
+        for (let c = hit; c !== -1; c = prev[c]) mount[c] = 0;
+      }
+      // реки: от подножия гор вниз к морю
+      const adjMount = (i) => { const x = i % W, y = (i / W) | 0; for (const [dx, dy] of D4) if (inb(x + dx, y + dy) && mount[idx(x + dx, y + dy)]) return true; return false; };
+      const nRiv = Math.round(((W * H) / 2600) * (0.4 + rnd() * 0.9));
+      for (let n = 0; n < nRiv; n++) {
+        let src = -1;
+        for (let t = 0; t < 300 && src < 0; t++) {
+          const i = Math.floor(rnd() * N);
+          if (walk(i) && !nearStart(i, 7) && dw0[i] >= 4 && (adjMount(i) || t > 150)) src = i;
+        }
+        if (src < 0) continue;
+        const path = [], seen = new Set([src]);
+        let c = src, done = false;
+        for (let s = 0; s < 110; s++) {
+          path.push(c);
+          const cx = c % W, cy = (c / W) | 0;
+          let best = -1, be = Infinity;
+          for (const [dx, dy] of D4) {
+            const x = cx + dx, y = cy + dy;
+            if (!inb(x, y)) continue;
+            const j = idx(x, y);
+            if (!land[j]) { done = true; break; }
+            if (seen.has(j) || mount[j] || nearStart(j, 4)) continue;
+            const e = elev[j] + (rnd() - 0.5) * 0.08;
+            if (e < be) { be = e; best = j; }
+          }
+          if (done || best < 0) break;
+          seen.add(best); c = best;
+        }
+        if (done && path.length >= 6) for (const i of path) { land[i] = 0; inland[i] = 1; }
+      }
+      // пруды
+      const nPond = Math.floor(rnd() * 2.5) + (W * H > 3500 ? 1 : 0);
+      for (let n = 0; n < nPond; n++) {
+        let c = -1;
+        for (let t = 0; t < 300 && c < 0; t++) {
+          const i = Math.floor(rnd() * N);
+          if (walk(i) && dw0[i] >= 4 && !nearStart(i, 7)) c = i;
+        }
+        if (c < 0) continue;
+        const rad = 1.6 + rnd() * 1.4, cx = c % W, cy = (c / W) | 0;
+        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+          const x = cx + dx, y = cy + dy;
+          if (!inb(x, y)) continue;
+          const j = idx(x, y);
+          if (!walk(j) || nearStart(j, 5)) continue;
+          if (Math.hypot(dx, dy) + (G.hash(x, y, seed + 41) - 0.5) * 0.8 <= rad) { land[j] = 0; inland[j] = 1; }
+        }
+      }
+    }
+
     // расстояние до суши (для мелководья) и до воды (для пляжей)
     const distLand = new Int16Array(N).fill(999), distWater = new Int16Array(N).fill(999);
     {
@@ -157,28 +293,29 @@
     // --- типы клеток
     const landE = [], landM = [];
     for (let i = 0; i < N; i++) if (land[i]) { landE.push(elev[i]); landM.push(moist[i]); }
-    const mountThr = percentile(landE, type.mountains ? 0.82 : 0.93), hillThr = percentile(landE, type.mountains ? 0.6 : 0.8), forestThr = percentile(landM, 0.62);
+    const hillThr = percentile(landE, type.mountains ? 0.6 : 0.8), forestThr = percentile(landM, 0.62);
     const tiles = new Uint8Array(N);
     for (let i = 0; i < N; i++) {
       if (!land[i]) { tiles[i] = distLand[i] <= 2 ? T.SHALLOW : T.DEEP; continue; }
       const e = elev[i];
-      if (e >= mountThr && distWater[i] > 2) tiles[i] = T.MOUNTAIN;
+      if (mount[i]) tiles[i] = T.MOUNTAIN; // горы непроходимы
       else if (e >= hillThr && distWater[i] > 1) tiles[i] = T.HILL;
       else if (distWater[i] === 1) tiles[i] = T.SAND;
       else if (moist[i] >= forestThr) tiles[i] = T.FOREST;
       else tiles[i] = T.GRASS;
     }
     let landCount = 0;
-    for (let i = 0; i < N; i++) if (land[i]) landCount++;
+    for (let i = 0; i < N; i++) if (walk(i)) landCount++;
 
     // --- области: посев точек + многоисточниковая Дейкстра.
     // Области покрывают сушу и прибрежную полосу (до 3 клеток от берега); открытое море — ничьё.
-    const inZone = (i) => land[i] || distLand[i] <= 3;
+    // горы в области не растут (через гряду соседства нет), их потом отдаём ближайшей области
+    const inZone = (i) => walk(i) || (!land[i] && distLand[i] <= 3);
     const R = G.clamp(Math.round(landCount / 20), 30, 100);
     let minD = Math.sqrt(landCount / R) * 0.95;
     let seeds = [];
     const landTiles = [];
-    for (let i = 0; i < N; i++) if (land[i]) landTiles.push(i);
+    for (let i = 0; i < N; i++) if (walk(i)) landTiles.push(i);
     for (let attempt = 0; attempt < 8 && seeds.length < R; attempt++) {
       seeds = [];
       for (let t = 0; t < 6000 && seeds.length < R; t++) {
@@ -216,19 +353,39 @@
       }
     }
 
+    // соседи — только через проходимые клетки; горы при этом достаются ближайшей области (видны вместе с ней)
+    const nb = (a, b) => region[a] >= 0 && region[b] >= 0 && region[a] !== region[b] && !mount[a] && !mount[b];
+    const pairs = [];
+    for (let i = 0; i < N; i++) {
+      const x = i % W, y = (i / W) | 0;
+      if (x + 1 < W && nb(i, i + 1)) pairs.push([region[i], region[i + 1]]);
+      if (y + 1 < H && nb(i, i + W)) pairs.push([region[i], region[i + W]]);
+    }
+    {
+      const q = [];
+      for (let i = 0; i < N; i++) if (region[i] >= 0) q.push(i);
+      for (let k = 0; k < q.length; k++) {
+        const c = q[k], cx = c % W, cy = (c / W) | 0;
+        for (const [dx, dy] of D4) {
+          const x = cx + dx, y = cy + dy;
+          if (!inb(x, y)) continue;
+          const j = idx(x, y);
+          if (mount[j] && region[j] < 0) { region[j] = region[c]; q.push(j); }
+        }
+      }
+    }
     const regions = seeds.map((s, r) => ({
-      id: r, seed: s, tiles: [], land: 0, water: 0, neighbors: new Set(),
+      id: r, seed: s, tiles: [], land: 0, water: 0, mount: 0, neighbors: new Set(),
       cx: 0, cy: 0, counts: [0, 0, 0, 0, 0, 0, 0], name: '',
     }));
+    for (const [a, b] of pairs) { regions[a].neighbors.add(b); regions[b].neighbors.add(a); }
     for (let i = 0; i < N; i++) {
       if (region[i] < 0) continue;
       const r = regions[region[i]];
       r.tiles.push(i);
       r.counts[tiles[i]]++;
-      if (land[i]) { r.land++; r.cx += i % W; r.cy += (i / W) | 0; } else r.water++;
-      const x = i % W, y = (i / W) | 0;
-      if (x + 1 < W && region[i + 1] >= 0 && region[i + 1] !== region[i]) { r.neighbors.add(region[i + 1]); regions[region[i + 1]].neighbors.add(r.id); }
-      if (y + 1 < H && region[i + W] >= 0 && region[i + W] !== region[i]) { r.neighbors.add(region[i + W]); regions[region[i + W]].neighbors.add(r.id); }
+      if (mount[i]) r.mount++;
+      else if (land[i]) { r.land++; r.cx += i % W; r.cy += (i / W) | 0; } else r.water++;
     }
     for (const r of regions) {
       r.cx = r.land ? r.cx / r.land : r.seed % W;
@@ -236,7 +393,7 @@
       // метка области — ближайшая к центру масс клетка суши этой области
       let bi = r.seed, bd = Infinity;
       for (const i of r.tiles) {
-        if (!land[i]) continue;
+        if (!walk(i)) continue;
         const dx = (i % W) - r.cx, dy = ((i / W) | 0) - r.cy;
         const dd = dx * dx + dy * dy;
         if (dd < bd) { bd = dd; bi = i; }
@@ -271,12 +428,15 @@
 
     // --- стартовая область (ближе к центру острова) и ратуша
     const cxm = W / 2, cym = H / 2;
-    let startRegion = 0, sd = Infinity;
-    for (const r of regions) {
-      if (r.land < 14) continue;
-      const dx = r.cx - cxm, dy = r.cy - cym;
-      const d = dx * dx + dy * dy - r.land * 0.3;
-      if (d < sd) { sd = d; startRegion = r.id; }
+    let startRegion = region[startPt] >= 0 && regions[region[startPt]].land >= 10 ? region[startPt] : -1, sd = Infinity;
+    if (startRegion < 0) {
+      startRegion = 0;
+      for (const r of regions) {
+        if (r.land < 14) continue;
+        const dx = r.cx - cxm, dy = r.cy - cym;
+        const d = dx * dx + dy * dy - r.land * 0.3;
+        if (d < sd) { sd = d; startRegion = r.id; }
+      }
     }
     // главное здание занимает квадрат 2×2: ищем блок суши в стартовой области
     let hall = -1, hb = -Infinity;
@@ -284,7 +444,7 @@
       const x = i % W, y = (i / W) | 0;
       if (x + 1 >= W || y + 1 >= H) return -Infinity;
       const block = [i, i + 1, i + W, i + W + 1];
-      if (!block.every((j) => land[j])) return -Infinity;
+      if (!block.every((j) => walk(j))) return -Infinity;
       const inStart = block.filter((j) => region[j] === startRegion).length;
       if (strict && inStart < 4) return -Infinity;
       let score = inStart * 10;
@@ -305,6 +465,17 @@
       if (hall >= 0) break;
     }
     const hallTiles = [hall, hall + 1, hall + W, hall + W + 1];
+    // шаги от стартовой области и плотность тумана области (0.75 — редкий … 1.45 — очень густой)
+    for (const r of regions) r.hops = -1;
+    regions[startRegion].hops = 0;
+    {
+      const q = [startRegion];
+      for (let k = 0; k < q.length; k++) {
+        for (const n of regions[q[k]].neighbors) if (regions[n].hops < 0) { regions[n].hops = regions[q[k]].hops + 1; q.push(n); }
+      }
+    }
+    for (const r of regions) r.dens = 0.75 + G.hash(r.seed, 7, seed) * 0.7;
+
 
     // --- ресурсные точки: редкие, разнесённые друг от друга
     const nodeAt = new Int16Array(N).fill(-1);
@@ -335,7 +506,7 @@
     };
     const adjacentLand = (i) => {
       const x = i % W, y = (i / W) | 0;
-      for (const [dx, dy] of D4) if (inb(x + dx, y + dy) && land[idx(x + dx, y + dy)]) return true;
+      for (const [dx, dy] of D4) if (inb(x + dx, y + dy) && walk(idx(x + dx, y + dy))) return true;
       return false;
     };
     function shuffle(a) {
@@ -352,7 +523,7 @@
       return placed;
     }
     // сначала по 1 роще, ягоднику и глыбе рядом с ратушей (2–4 клетки)
-    const startC = (rad, minD) => regions[startRegion].tiles.filter((i) => land[i] && chebH(i) >= minD && chebH(i) <= rad);
+    const startC = (rad, minD) => regions[startRegion].tiles.filter((i) => walk(i) && chebH(i) >= minD && chebH(i) <= rad);
     for (const type of ['tree', 'berry', 'stone']) {
       let ok = false;
       for (const rad of [3, 4, 6]) if ((ok = place(startC(rad, 2), type, 1, 1))) break;
@@ -374,10 +545,10 @@
       fish: Math.max(3, Math.round(landCount / 300)),
     };
     const prefer = {
-      gold: [(i) => tiles[i] === T.HILL && adjacentTo(i, T.MOUNTAIN), (i) => tiles[i] === T.MOUNTAIN || tiles[i] === T.HILL, (i) => land[i]],
-      tree: [(i) => tiles[i] === T.FOREST, (i) => land[i]],
-      stone: [(i) => tiles[i] === T.HILL, (i) => tiles[i] === T.SAND || tiles[i] === T.MOUNTAIN, (i) => land[i]],
-      berry: [(i) => tiles[i] === T.GRASS, (i) => land[i]],
+      gold: [(i) => walk(i) && adjacentTo(i, T.MOUNTAIN), (i) => tiles[i] === T.HILL, walk],
+      tree: [(i) => tiles[i] === T.FOREST, walk],
+      stone: [(i) => tiles[i] === T.HILL, (i) => walk(i) && (tiles[i] === T.SAND || adjacentTo(i, T.MOUNTAIN)), walk],
+      berry: [(i) => tiles[i] === T.GRASS, walk],
       fish: [(i) => tiles[i] === T.SHALLOW && adjacentLand(i)],
     };
     for (const type of ['gold', 'tree', 'stone', 'berry', 'fish']) {
@@ -396,10 +567,21 @@
       let left = Math.max(2, Math.round((landCount / 280) * type.caves * (0.8 + rnd() * 0.4)));
       const far = (i) => chebH(i) > 7;
       for (const spacing of [5, 3, 1]) {
-        for (const pred of [(i) => tiles[i] === T.MOUNTAIN || tiles[i] === T.HILL, (i) => land[i]]) {
+        for (const pred of [(i) => walk(i) && adjacentTo(i, T.MOUNTAIN), (i) => tiles[i] === T.HILL, walk]) {
           if (left <= 0) break;
           left -= place(allOf((i) => far(i) && pred(i)), 'cave', left, spacing);
         }
+      }
+    }
+
+    // находки: сундуки, реликвии, заброшенные лагеря, логова зверей — не в стартовой области
+    {
+      const pool = ['chest', 'chest', 'chest', 'chest', 'relic', 'relic', 'camp', 'camp', 'camp', 'lair', 'lair'];
+      const minHops = { chest: 1, relic: 2, camp: 1, lair: 2 };
+      let left = Math.max(4, Math.round(regions.length / 4));
+      for (let t = 0; t < left * 3 && left > 0; t++) {
+        const kind = pool[Math.floor(rnd() * pool.length)];
+        if (place(allOf((i) => walk(i) && regions[region[i]].hops >= minHops[kind] && chebH(i) > 6), kind, 1, 3)) left--;
       }
     }
 
@@ -415,26 +597,39 @@
       if (n.type !== 'fish') continue;
       for (const [dx, dy] of D4) {
         const x = n.x + dx, y = n.y + dy;
-        if (inb(x, y) && land[idx(x, y)]) { n.standX = x; n.standY = y; break; }
+        if (inb(x, y) && walk(idx(x, y))) { n.standX = x; n.standY = y; break; }
       }
     }
 
-    // шаги от стартовой области и плотность тумана области (0.75 — редкий … 1.45 — очень густой)
-    for (const r of regions) r.hops = -1;
-    regions[startRegion].hops = 0;
-    {
-      const q = [startRegion];
-      for (let k = 0; k < q.length; k++) {
-        for (const n of regions[q[k]].neighbors) if (regions[n].hops < 0) { regions[n].hops = regions[q[k]].hops + 1; q.push(n); }
+    // снаряжение разведки: чем дальше, тем больше разных ресурсов; виды выпадают случайно
+    // (где-то нужна именно рыба, где-то — любая еда). Итоговую цену масштабирует игра
+    // рыбу просят только там, куда можно дойти, уже открыв рыбное место поближе — иначе разведка встанет
+    let fishHop = 99;
+    for (const n of nodes) if (n.type === 'fish') fishHop = Math.min(fishHop, regions[n.region].hops);
+    for (const r of regions) {
+      const h = Math.max(1, r.hops), sz = 0.7 + Math.min(1, r.land / 30) * 0.6, sup = {};
+      // 1 шаг — любая еда; дальше виды выпадают случайно
+      let foods = h <= 1 ? ['food', 'food', 'berries'] : h <= 2 ? ['food', 'food', 'berries', 'fish'] : h <= 3 ? ['food', 'food', 'berries', 'fish', 'smoked'] : ['food', 'berries', 'fish', 'smoked', 'meals'];
+      if (fishHop >= h) foods = foods.filter((f) => f !== 'fish' && f !== 'smoked');
+      const fk = foods[Math.floor(rnd() * foods.length)];
+      const units = (6 + 5 * h) * sz * (0.8 + rnd() * 0.4);
+      sup[fk] = Math.max(2, Math.round(fk === 'food' ? units : (units * 1.3) / (G.FOOD_VALUE[fk] || 1)));
+      const pools = [null, null, ['wood', 'stone'], ['wood', 'stone', 'gold', 'planks'], ['planks', 'blocks', 'gold', 'stone'], ['planks', 'blocks', 'ingots', 'tools', 'gold']];
+      const k = { wood: 1.5, stone: 1.2, gold: 0.4, planks: 0.5, blocks: 0.4, ingots: 0.12, tools: 0.08 };
+      const extra = h >= 2 ? (h >= 6 ? 2 : 1) : 0;
+      const pool = (pools[Math.min(h, 5)] || []).slice();
+      for (let n = 0; n < extra && pool.length; n++) {
+        const res = pool.splice(Math.floor(rnd() * pool.length), 1)[0];
+        sup[res] = Math.max(1, Math.round((4 + 3 * h) * sz * k[res] * (0.8 + rnd() * 0.4)));
       }
+      r.supply = sup;
     }
-    for (const r of regions) r.dens = 0.75 + G.hash(r.seed, 7, seed) * 0.7;
 
     const regionNodes = regions.map(() => []);
     for (let k = 0; k < nodes.length; k++) regionNodes[nodes[k].region].push(k);
 
     return {
-      seed, W, H, type, mineral, landCount, tiles, land, elev, region, regions, nodes, nodeAt, regionNodes,
+      seed, W, H, type, mineral, landCount, tiles, land, mount, inland, elev, region, regions, nodes, nodeAt, regionNodes,
       hall, hallTiles, hallX: hall % W, hallY: (hall / W) | 0, startRegion, distLand,
     };
   };

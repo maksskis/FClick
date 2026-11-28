@@ -3,7 +3,7 @@
   const G = (window.G = window.G || {});
   const B = G.BAL;
   const SAVE_KEY = 'fclick_save_v2'; // v2: сброс всех сохранений (старое лежит под fclick_save_v1 и больше не читается)
-  const SAVE_V = 4; // v4: еда по видам, 10 видов острова — остров из старой версии не совместим (престиж сохраняется)
+  const SAVE_V = 5; // v5: горы, реки и находки — остров из старой версии не совместим (престиж сохраняется)
 
   // --- простая шина событий
   const handlers = {};
@@ -27,7 +27,7 @@
     cap: 0, workers: 0, towers: 0, obelisks: 0, big: new Map(), clickTokens: 6,
     rates: {}, acc: {}, accT: 0, fed: 0, mealShare: 0, hungry: false,
     flows: {}, flowAcc: {}, // разбивка доходов и расходов по источникам
-    people: [],
+    people: [], beasts: [],
 
     // ---------- навыки и множители
     skill(id) { return (this.s && this.s.prestige.skills[id]) || 0; },
@@ -89,10 +89,41 @@
       return Math.max(3, Math.ceil(base * k));
     },
     fogDensity() { return 1 + B.islandGrowth * this.s.prestige.islands; },
-    explorable(rid) {
+    // граница разведки: шагов от стартовой области, зависит от уровня главного здания
+    exploreLimit(lvl) {
+      const L = G.EXPLORE_LIMIT[Math.min(G.EXPLORE_LIMIT.length, lvl || this.s.hallLvl) - 1];
+      if (L >= 1) return L === 1 ? 99 : L;
+      const maxH = this.w.maxHops || (this.w.maxHops = Math.max(...this.w.regions.map((r) => r.hops)));
+      return Math.max(G.EXPLORE_LIMIT[0] + (L > 0.5 ? 2 : 1), Math.round(maxH * L) + 1);
+    },
+    nextToOpen(rid) {
       if (rid < 0 || this.s.revealed[rid]) return false;
       for (const n of this.w.regions[rid].neighbors) if (this.s.revealed[n]) return true;
       return false;
+    },
+    explorable(rid) { return this.nextToOpen(rid) && this.w.regions[rid].hops <= this.exploreLimit(); },
+    // соседняя область, но за границей — нужен уровень главного здания
+    beyondLimit(rid) { return this.nextToOpen(rid) && this.w.regions[rid].hops > this.exploreLimit(); },
+    limitLevelFor(rid) {
+      const h = this.w.regions[rid].hops;
+      for (let l = 1; l <= G.EXPLORE_LIMIT.length; l++) if (this.exploreLimit(l) >= h) return l;
+      return G.EXPLORE_LIMIT.length;
+    },
+    // снаряжение разведки: оплачивается один раз, когда игрок выбирает область
+    supplyOf(rid) {
+      const sup = this.w.regions[rid].supply || {}, k = this.fogDensity() * Math.pow(0.95, this.skill('explore')), out = {};
+      for (const r in sup) out[r] = Math.max(1, Math.round(sup[r] * k));
+      return out;
+    },
+    isPaid(rid) { return !!(this.s.paid && this.s.paid[rid]); },
+    startExplore(rid) {
+      if (!this.explorable(rid)) return { ok: false, reason: 'far' };
+      if (this.isPaid(rid)) return { ok: true };
+      const cost = this.supplyOf(rid);
+      if (!this.canAfford(cost)) return { ok: false, reason: G.L('Для разведки не хватает: ', 'Scouting needs: ') + this.missing(cost) };
+      this.pay(cost);
+      this.s.paid[rid] = true;
+      return { ok: true, paid: cost };
     },
     isHallTile(i) { return this.hallSet.has(i); },
     isBldTile(i) { return this.bldAt.has(i) || this.hallSet.has(i) || this.big.has(i); },
@@ -153,11 +184,12 @@
         pop: B.startPop, revealed: [], progress: [], bld: [], roads: [], nodeW: [],
         pick: 0, target: -1, colonized: false,
         hallLvl: 1, queue: [], exp: [], caveDepth: {}, autoT: 0, ships: [], monster: null,
+        paid: [], used: {}, lairT: {}, camp: null, tips: {}, intro: false,
         market: { from: 'wood', to: 'stone', keep: 50, auto: false },
         up: {},
         stats: { clicks: 0, crits: 0, built: 0, called: 0, time: 0 },
         prestige: { points: 0, earned: 0, islands: 0, skills: {} },
-        opts: { muted: false },
+        opts: { muted: false, tips: true },
         savedAt: Date.now(),
       };
     },
@@ -192,6 +224,11 @@
       s.caveDepth = {};
       s.ships = [];
       s.monster = null;
+      s.paid = w.regions.map(() => false);
+      s.used = {};
+      s.lairT = {};
+      s.camp = null;
+      this.beasts = [];
       s.savedAt = Date.now(); // новый остров: досчитывать время отсутствия не нужно
       this.buildRuntime();
       // Попутный ветер: сразу открыть самые дешёвые соседние области
@@ -272,6 +309,8 @@
         if (data.v !== SAVE_V) return fresh();
         this.w = G.generateWorld(s.seed);
         if (s.revealed.length !== this.w.regions.length) return fresh();
+        if (!Array.isArray(s.paid) || s.paid.length !== this.w.regions.length) s.paid = this.w.regions.map(() => false);
+        s.used = s.used || {}; s.lairT = s.lairT || {}; s.tips = s.tips || {};
         this.buildRuntime();
         this.spawnPeople();
         return true;
@@ -503,6 +542,19 @@
       }
       // чудовище из руин бежит к морю
       if (s.monster) this.updateMonster(dt);
+      // король обыскивает заброшенный лагерь
+      if (s.camp) { s.camp.t -= dt; if (s.camp.t <= 0) this.finishCamp(); }
+      // логова зверей: раз в пару минут выпускают зверя, если рядом нет сторожевой башни
+      for (let k = 0; k < this.w.nodes.length; k++) {
+        const n = this.w.nodes[k];
+        if (n.type !== 'lair' || !this.isRevealedTile(n.i) || this.guardedTile(n.i) !== null) continue;
+        if (s.lairT[k] === undefined) s.lairT[k] = B.lairEvery * (0.6 + Math.random() * 0.6);
+        s.lairT[k] -= dt;
+        if (s.lairT[k] <= 0) {
+          s.lairT[k] = B.lairEvery * (0.7 + Math.random() * 0.6);
+          this.spawnBeast(n.x * G.TILE + 8, n.y * G.TILE + 8, 1);
+        }
+      }
       // автоматическая разведка
       const ar = this.autoRate();
       if (ar > 0) {
@@ -530,12 +582,13 @@
       }
     },
 
+    // король разведывает только снаряжённые области
     autoTarget() {
       const s = this.s;
-      if (s.target >= 0 && this.explorable(s.target)) return s.target;
+      if (s.target >= 0 && this.explorable(s.target) && this.isPaid(s.target)) return s.target;
       let best = -1, bc = Infinity;
       for (const r of this.w.regions) {
-        if (!this.explorable(r.id)) continue;
+        if (!this.explorable(r.id) || !this.isPaid(r.id)) continue;
         const left = this.exploreCost(r.id) - s.progress[r.id];
         if (left < bc) { bc = left; best = r.id; }
       }
@@ -544,7 +597,16 @@
 
     // ---------- разведка
     exploreClick(rid) {
-      if (!this.explorable(rid)) return { ok: false, reason: 'far' };
+      if (!this.explorable(rid)) return { ok: false, reason: this.beyondLimit(rid) ? 'limit' : 'far' };
+      // первый клик снаряжает разведку
+      let paid = null;
+      if (!this.isPaid(rid)) {
+        const st = this.startExplore(rid);
+        if (!st.ok) return { ok: false, reason: 'supply', text: st.reason, cost: this.supplyOf(rid) };
+        paid = st.paid;
+        this.s.target = rid;
+        return { ok: true, paid, amt: 0, crit: false, revealed: false };
+      }
       // король не успевает за слишком частыми кликами
       if (this.clickTokens < 1) { this.s.target = rid; return { ok: false, reason: 'fast' }; }
       this.clickTokens -= 1;
@@ -559,6 +621,7 @@
 
     addExplore(rid, amt, auto) {
       const s = this.s;
+      if (!this.isPaid(rid)) return false;
       s.progress[rid] += amt;
       if (s.progress[rid] >= this.exploreCost(rid)) {
         this.reveal(rid, false, auto);
@@ -569,7 +632,7 @@
 
     reveal(rid, silent, auto) {
       const s = this.s;
-      if (s.revealed[rid]) return;
+      if (rid < 0 || rid === undefined || s.revealed[rid]) return;
       s.revealed[rid] = true;
       s.progress[rid] = 0;
       if (s.target === rid) s.target = -1;
@@ -588,6 +651,7 @@
     // ---------- жители на точках и в зданиях
     toggleNode(k) {
       if (this.w.nodes[k].type === 'cave') return this.sendExpedition(k);
+      if (G.NODES[this.w.nodes[k].type].find) return this.openFind(k);
       if (this.nodeW[k]) {
         this.nodeW[k] = 0;
         this.recalc();
@@ -737,6 +801,132 @@
       }
     },
 
+    // ---------- находки: сундук, реликвия, заброшенный лагерь, логово зверей
+    findUsed(k) { return !!this.s.used[k]; },
+    nodeHops(k) { return Math.max(1, this.w.regions[this.w.nodes[k].region].hops); },
+    lootFor(k, big) {
+      const h = this.nodeHops(k), m = (1 + 0.45 * h) * (1 + 0.25 * this.s.prestige.islands) * (big ? 2.5 : 1);
+      const table = [['wood', 25, 50], ['stone', 20, 40], ['berries', 20, 40], ['fish', 15, 35], ['gold', 6, 14], ['planks', 6, 14], ['blocks', 5, 12]];
+      if (h >= 3) table.push(['ingots', 2, 5], ['smoked', 5, 12], ['meals', 3, 8]);
+      if (h >= 4) table.push(['tools', 1, 3]);
+      const loot = {};
+      for (let n = 0; n < (big ? 4 : 3); n++) {
+        const [r, a, b] = table.splice(Math.floor(Math.random() * table.length), 1)[0];
+        loot[r] = Math.round((a + Math.random() * (b - a)) * m);
+        this.s.res[r] += loot[r];
+      }
+      return loot;
+    },
+    relicPoints(k) { return 3 + this.nodeHops(k); },
+    openFind(k) {
+      const s = this.s, t = this.w.nodes[k].type;
+      if (t === 'lair') {
+        return { ok: false, reason: this.guardedTile(this.w.nodes[k].i) !== null ? G.L('Логово под охраной башни — звери не выходят', 'The lair is guarded by a tower: no beasts come out')
+          : G.L('Постройте рядом сторожевую башню — она удержит зверей', 'Build a watchtower nearby to keep the beasts in') };
+      }
+      if (this.findUsed(k)) return { ok: false, reason: G.L('Здесь уже пусто', 'Nothing left here') };
+      if (t === 'chest') {
+        s.used[k] = true;
+        const loot = this.lootFor(k, false);
+        G.emit('find', { k, kind: 'chest', loot });
+      } else if (t === 'relic') {
+        s.used[k] = true;
+        const pts = this.relicPoints(k);
+        s.prestige.points += pts; s.prestige.earned += pts;
+        G.emit('find', { k, kind: 'relic', pts });
+      } else if (t === 'camp') {
+        if (s.camp) return { ok: false, reason: G.L('Король уже обыскивает лагерь', 'The king is already searching a camp') };
+        const n = this.w.nodes[k];
+        s.camp = { k, t: 12 };
+        this.kingGoto(n.x * G.TILE + 8, n.y * G.TILE + 15);
+        G.emit('find', { k, kind: 'campStart' });
+      }
+      return { ok: true, find: true };
+    },
+    finishCamp() {
+      const s = this.s, k = s.camp.k, n = this.w.nodes[k];
+      s.camp = null;
+      s.used[k] = true;
+      const r = Math.random();
+      if (r < 0.45) G.emit('find', { k, kind: 'camp', loot: this.lootFor(k, true), big: true });
+      else if (r < 0.75) G.emit('find', { k, kind: 'camp', loot: this.lootFor(k, false) });
+      else {
+        // разбудили зверя: он нападает на жителей, пока его не подстрелит башня
+        this.spawnBeast(n.x * G.TILE + 8, n.y * G.TILE + 8, 2 + Math.floor(Math.random() * 2));
+        G.emit('find', { k, kind: 'campBeast' });
+      }
+    },
+
+    // ---------- сторожевые башни и звери. Зверь погибает от одного выстрела
+    guards() {
+      const out = [];
+      for (const [i, b] of this.bldAt) if (b.t === 'guard' && b.on) out.push(i);
+      return out;
+    },
+    guardedTile(i) {
+      const W = this.w.W, x = i % W, y = (i / W) | 0, R = G.BUILDINGS.guard.guard;
+      for (const g of this.guards()) if (Math.abs((g % W) - x) <= R && Math.abs(((g / W) | 0) - y) <= R) return g;
+      return null;
+    },
+    guardAt(px, py) {
+      const T = G.TILE, i = Math.floor(py / T) * this.w.W + Math.floor(px / T);
+      return this.guardedTile(i);
+    },
+    spawnBeast(x, y, max) {
+      if (G.offline) return;
+      this.beasts.push({ x, y, hx: x, hy: y, kills: 0, max, t: 0, flip: false });
+      G.emit('beast', { x, y });
+    },
+    killPersonObj(p) {
+      const s = this.s;
+      if (p.job && p.job.kind === 'node') this.nodeW[p.job.k] = 0;
+      if (p.job && p.job.kind === 'bld') { const b = this.bldAt.get(p.job.i); if (b) b.w = 0; }
+      const n = this.people.indexOf(p);
+      if (n >= 0) this.people.splice(n, 1);
+      s.pop = Math.max(0, s.pop - 1);
+      this.recalc();
+    },
+    updateBeasts(dt) {
+      if (this.s.phase !== 'play') { this.beasts = []; return; }
+      for (let n = this.beasts.length - 1; n >= 0; n--) {
+        const b = this.beasts[n];
+        b.t += dt;
+        const g = this.guardAt(b.x, b.y);
+        if (g !== null) {
+          this.beasts.splice(n, 1);
+          const W = this.w.W;
+          G.emit('beastShot', { x: b.x, y: b.y, tx: (g % W) * G.TILE + 8, ty: ((g / W) | 0) * G.TILE });
+          continue;
+        }
+        let tx, ty;
+        if (b.kills >= b.max || b.t > 40) {
+          // насытился — уходит обратно и исчезает
+          tx = b.hx; ty = b.hy;
+          if (Math.hypot(tx - b.x, ty - b.y) < 4 || b.t > 60) { this.beasts.splice(n, 1); continue; }
+        } else {
+          let best = null, bd = Infinity;
+          for (const p of this.people) {
+            if (p.inside || p.arriving) continue;
+            if (this.guardAt(p.x, p.y) !== null) continue;
+            if (Math.hypot(p.x - b.hx, p.y - b.hy) > 14 * G.TILE) continue;
+            const d = Math.hypot(p.x - b.x, p.y - b.y);
+            if (d < bd) { bd = d; best = p; }
+          }
+          if (!best) { b.max = b.kills; continue; }
+          tx = best.x; ty = best.y;
+          if (bd < 6) {
+            this.killPersonObj(best);
+            b.kills++;
+            G.emit('beastKill', { x: tx, y: ty });
+            continue;
+          }
+        }
+        const dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy) || 1, st = Math.min(d, 34 * dt);
+        b.x += (dx / d) * st; b.y += (dy / d) * st;
+        if (Math.abs(dx) > 0.5) b.flip = dx < 0;
+      }
+    },
+
     // ---------- чудовище: после обрушения бежит из руин к морю дальним путём и крушит всё на пути
     monsterPath(k) {
       const w = this.w, W = w.W, H = w.H, N = W * H, from = w.nodes[k].i;
@@ -753,7 +943,7 @@
           if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
           const j = ny * W + nx;
           if (!w.land[j]) { coast = true; continue; }
-          if (prev[j] !== -2 || this.hallSet.has(j)) continue;
+          if (prev[j] !== -2 || this.hallSet.has(j) || w.mount[j]) continue;
           prev[j] = c; dist[j] = dist[c] + 1; q.push(j);
         }
         if (coast && c !== from) {
@@ -968,12 +1158,14 @@
       return false;
     },
 
-    nearWater(i) {
+    // sea — только море (причалу нужен выход за горизонт), иначе подойдут и реки с прудами
+    nearWater(i, sea) {
       const w = this.w, x = i % w.W, y = (i / w.W) | 0;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         const nx = x + dx, ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= w.W || ny >= w.H) continue;
-        if (!w.land[ny * w.W + nx]) return true;
+        const j = ny * w.W + nx;
+        if (!w.land[j] && (!sea || !w.inland[j])) return true;
       }
       return false;
     },
@@ -985,7 +1177,8 @@
       if (!this.isRevealedTile(i)) return { ok: false, reason: G.L('Сначала разведайте эту область', 'Scout this area first') };
       const terr = G.TERRAIN[w.tiles[i]];
       if (!terr.build) return { ok: false, reason: G.L('Здесь нельзя строить: ', 'Cannot build here: ') + terr.name.toLowerCase() };
-      if (w.nodeAt[i] >= 0) return { ok: false, reason: this.caveGone(w.nodeAt[i]) ? G.L('Здесь развалины', 'Ruins here') : G.L('Здесь ресурс', 'A resource is here') };
+      if (w.nodeAt[i] >= 0) return { ok: false, reason: this.caveGone(w.nodeAt[i]) ? G.L('Здесь развалины', 'Ruins here') : G.NODES[w.nodes[w.nodeAt[i]].type].find ? G.L('Здесь находка', 'A find is here') : G.L('Здесь ресурс', 'A resource is here') };
+      if (w.mount[i]) return { ok: false, reason: G.L('Здесь горы', 'Mountains here') };
       if (this.isBldTile(i)) return { ok: false, reason: G.L('Место занято', 'The place is taken') };
       if (this.roads[i]) return { ok: false, reason: type === 'road' ? G.L('Здесь уже дорога', 'There is a road here already') : G.L('Здесь дорога — сначала снесите её', 'A road is here: demolish it first') };
       return { ok: true };
@@ -1004,7 +1197,7 @@
         if (!c.ok) return c;
       }
       if (def.unique && this.countOf(type) > 0) return { ok: false, reason: G.L(`${def.name} уже построен — он один на остров`, `${def.name} is already built: only one per island`) };
-      if (def.water && !this.nearWater(i)) return { ok: false, reason: G.L('Нужно ставить у воды', 'Must be placed by the water') };
+      if (def.water && !this.nearWater(i, def.pier)) return { ok: false, reason: def.pier ? G.L('Нужно ставить у моря', 'Must be placed by the sea') : G.L('Нужно ставить у воды', 'Must be placed by the water') };
       const need = G.BUILDINGS[type].lvl || 1;
       if (need > this.s.hallLvl) return { ok: false, reason: G.L(`Нужно главное здание ${G.roman(need)}: ${G.HALL[need - 1].name}`, `Needs main building ${G.roman(need)}: ${G.HALL[need - 1].name}`) };
       if (G.BUILDINGS[type].near && this.freeNodeFor(type, i) < 0) {
@@ -1038,14 +1231,26 @@
     },
 
     // ---------- дороги: от точки до точки по кратчайшему пути
+    // дорога идёт по суше (не через горы); через реки и пруды — мостом
+    walkable(i) { const w = this.w; return !!w.land[i] && !w.mount[i]; },
+    isBridge(i) { return !!this.w.inland[i]; },
     roadPassable(i) {
       const w = this.w;
-      return this.isRevealedTile(i) && !!w.land[i] && w.nodeAt[i] < 0 && !this.isBldTile(i);
+      return this.isRevealedTile(i) && (this.walkable(i) || this.isBridge(i)) && w.nodeAt[i] < 0 && !this.isBldTile(i);
     },
     roadEndOk(i) { return this.roadPassable(i) || (this.isBldTile(i) && this.isRevealedTile(i)); },
     roadCost(n) {
       const c = this.costOf('road'), out = {};
       for (const r in c) out[r] = c[r] * n;
+      return out;
+    },
+    // цена прокладки: камень за клетки суши, дерево за мосты
+    roadCostPave(pave) {
+      let bridges = 0;
+      for (const i of pave) if (this.isBridge(i)) bridges++;
+      const out = this.roadCost(pave.length - bridges);
+      if (!out.stone) delete out.stone;
+      if (bridges) out.wood = B.bridgeWood * bridges;
       return out;
     },
 
@@ -1092,7 +1297,7 @@
     },
 
     buildRoad(pave) {
-      const cost = this.roadCost(pave.length);
+      const cost = this.roadCostPave(pave);
       if (!pave.length) return { ok: false, reason: G.L('Дорога здесь уже есть', 'The road is already here') };
       if (!this.canAfford(cost)) return { ok: false, reason: G.L('Не хватает: ', 'Missing: ') + this.missing(cost) };
       for (const i of pave) if (!this.roadPassable(i) || this.roads[i]) return { ok: false, reason: G.L('Путь изменился — проложите заново', 'The path changed: lay it again') };
@@ -1284,12 +1489,12 @@
         const w = this.w, T = G.TILE;
         let best = -1, bd = Infinity;
         for (let i = 0; i < w.land.length; i++) {
-          if (!w.land[i] || !this.isRevealedTile(i)) continue;
+          if (!this.walkable(i) || !this.isRevealedTile(i)) continue;
           const x = i % w.W, y = (i / w.W) | 0;
           let coast = false;
           for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             const j = (y + dy) * w.W + x + dx;
-            if (x + dx >= 0 && x + dx < w.W && y + dy >= 0 && y + dy < w.H && !w.land[j]) coast = true;
+            if (x + dx >= 0 && x + dx < w.W && y + dy >= 0 && y + dy < w.H && !w.land[j] && !w.inland[j]) coast = true;
           }
           if (!coast) continue;
           const d = (x - w.hallX) ** 2 + (y - w.hallY) ** 2;
@@ -1348,7 +1553,7 @@
         const x = hx + Math.floor(Math.random() * 7) - 3, y = hy + Math.floor(Math.random() * 5) - 2;
         if (x < 0 || y < 0 || x >= w.W || y >= w.H) continue;
         const i = y * w.W + x;
-        if (!w.land[i] || !this.isRevealedTile(i) || this.isBldTile(i)) continue;
+        if (!this.walkable(i) || !this.isRevealedTile(i) || this.isBldTile(i)) continue;
         // клетки прямо над главным зданием визуально «на крыше» — туда не встаём
         if (y === w.hallY - 1 && x >= w.hallX && x <= w.hallX + 1) continue;
         return { x: x * T + 3 + Math.random() * 10, y: y * T + 6 + Math.random() * 4 };
@@ -1363,7 +1568,8 @@
     },
     kingPath(from, to, endX, endY) {
       const w = this.w, W = w.W, T = G.TILE;
-      const ok = (i) => w.land[i] && this.isRevealedTile(i);
+      // король обходит горы, а реки и пруды переходит вброд
+      const ok = (i) => (this.walkable(i) || w.inland[i]) && this.isRevealedTile(i);
       const prev = new Int32Array(w.W * w.H).fill(-2);
       const q = [from];
       prev[from] = -1;
@@ -1419,11 +1625,11 @@
       const w = this.w, W = w.W, T = G.TILE, k = this.king;
       if (!k) return false;
       let tile = Math.floor(wy / T) * W + Math.floor(wx / T);
-      if (!w.land[tile] || !this.isRevealedTile(tile)) {
-        // открытая вода — к ближайшему открытому берегу
+      if (!this.walkable(tile) || !this.isRevealedTile(tile)) {
+        // вода или горы — к ближайшей открытой суше
         let best = -1, bd = Infinity;
         for (let i = 0; i < w.land.length; i++) {
-          if (!w.land[i] || !this.isRevealedTile(i)) continue;
+          if (!this.walkable(i) || !this.isRevealedTile(i)) continue;
           const d = ((i % W) * T + 8 - wx) ** 2 + (((i / W) | 0) * T + 8 - wy) ** 2;
           if (d < bd) { bd = d; best = i; }
         }
@@ -1463,7 +1669,7 @@
       if (k.mode === 'goto') return;
       if (k.mode === 'stay') {
         k.stayT = (k.stayT || 0) + dt;
-        if (k.stayT < 8) return;
+        if (k.stayT < 8 || this.s.camp) return; // пока обыскивает лагерь — стоит там
         k.mode = 'idle'; k.stayT = 0;
       }
       // король сам разведывает: идёт к краю следующей области и изучает её
@@ -1489,6 +1695,7 @@
 
     updatePeople(dt) {
       this.updateKing(dt);
+      this.updateBeasts(dt);
       for (const p of this.people) {
         p.t += dt;
         const dx = p.tx - p.x, dy = p.ty - p.y;

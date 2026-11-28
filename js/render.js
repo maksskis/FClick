@@ -11,6 +11,8 @@
     deep: hex('#0a1020'), deep2: hex('#0f1830'), deep3: hex('#080d1a'),
     sh: hex('#11213b'), sh2: hex('#162a4a'), sh3: hex('#1d3659'), foam: hex('#5d7a99'),
     road: hex('#4a4945'), road2: hex('#3a3936'), road3: hex('#5a5955'),
+    // горы: светлый склон, тёмный склон, снег
+    rock: hex('#3b3a37'), rockL: hex('#6e6c67'), rockD: hex('#2a2927'), snow: hex('#d6d4ce'),
   };
   // туман: обычный и «изучаемый» (соседний)
   const FOG = [hex('#030303'), hex('#060606'), hex('#0a0a0a')];
@@ -78,6 +80,9 @@
       for (let y = 0; y < H; y++) {
         for (let x = 0; x < W; x++) {
           const land = w.land[y * W + x];
+          const mnt = w.mount && w.mount[y * W + x];
+          // вершина горы: у каждой клетки своя, с небольшим сдвигом
+          const ax = 6 + Math.floor(G.hash(x, y, seed + 23) * 5), ay = 1 + Math.floor(G.hash(x, y, seed + 24) * 3);
           // цветочек: редкая бесцветная точка с лепестками
           const fl = land && G.hash(x, y, seed + 17) < 0.07;
           const fx = 3 + Math.floor(G.hash(x, y, seed + 18) * 10), fy = 3 + Math.floor(G.hash(x, y, seed + 19) * 10);
@@ -87,7 +92,14 @@
               const gx = x * TS + px, gy = y * TS + py;
               const n = G.hash(gx, gy, seed);
               let c;
-              if (land) {
+              if (land && mnt) {
+                // непроходимая гора: пик со снежной шапкой, склоны светлый и тёмный
+                const half = (py - ay) * 0.62;
+                if (py >= ay && Math.abs(px - ax) <= half) {
+                  c = py - ay < 3 ? C.snow : px <= ax ? C.rockL : C.rockD;
+                  if (Math.abs(px - ax) > half - 1) c = C.rock;
+                } else c = n < 0.5 ? C.rock : C.rockD;
+              } else if (land) {
                 c = G.noise2(gx / 9, gy / 9, seed + 11) > 0.6 ? C.land2 : C.land;
                 if (n > 0.992) c = C.dot;
                 if (fl) {
@@ -120,11 +132,17 @@
         }
       }
       ctx.putImageData(img, 0, 0);
-      // ресурсные точки — единственное цветное на карте
+      // ресурсные точки и находки — единственное цветное на карте
       for (let k = 0; k < w.nodes.length; k++) {
-        const n = w.nodes[k];
-        ctx.drawImage(G.SPR[G.Game.caveGone(k) ? 'node_ruins' : 'node_' + n.type], n.x * TS, n.y * TS);
+        const spr = this.nodeSprite(k);
+        if (spr) ctx.drawImage(G.SPR[spr], w.nodes[k].x * TS, w.nodes[k].y * TS);
       }
+    },
+    nodeSprite(k) {
+      const g = G.Game, n = g.w.nodes[k];
+      if (g.caveGone(k)) return 'node_ruins';
+      if (g.findUsed && g.findUsed(k)) return n.type === 'chest' ? 'node_chest_open' : n.type === 'camp' ? 'node_camp_done' : null;
+      return 'node_' + n.type;
     },
 
     // катакомбы обрушились: перерисовать слой и поднять пыль
@@ -184,6 +202,7 @@
 
     drawRoad(ctx, i) {
       const g = G.Game, w = g.w, x = i % w.W, y = (i / w.W) | 0;
+      if (g.isBridge(i)) return this.drawBridge(ctx, i);
       const link = (nx, ny) => {
         if (nx < 0 || ny < 0 || nx >= w.W || ny >= w.H) return false;
         const j = ny * w.W + nx;
@@ -209,6 +228,19 @@
           ctx.fillRect(x * TS + px, y * TS + py, 1, 1);
         }
       }
+    },
+
+    // мост через реку: деревянный настил с перилами вдоль направления дороги
+    drawBridge(ctx, i) {
+      const g = G.Game, w = g.w, x = i % w.W, y = (i / w.W) | 0, X = x * TS, Y = y * TS;
+      const r = (nx, ny) => nx >= 0 && ny >= 0 && nx < w.W && ny < w.H && (g.roads[ny * w.W + nx] || g.isBldTile(ny * w.W + nx));
+      const vert = (r(x, y - 1) || r(x, y + 1)) && !(r(x - 1, y) || r(x + 1, y));
+      ctx.fillStyle = '#6a4528';
+      if (vert) ctx.fillRect(X + 3, Y, 10, TS); else ctx.fillRect(X, Y + 3, TS, 10);
+      ctx.fillStyle = '#9a6a44';
+      for (let k = 0; k < 16; k += 3) { if (vert) ctx.fillRect(X + 4, Y + k, 8, 2); else ctx.fillRect(X + k, Y + 4, 2, 8); }
+      ctx.fillStyle = '#3a2616';
+      if (vert) { ctx.fillRect(X + 3, Y, 1, TS); ctx.fillRect(X + 12, Y, 1, TS); } else { ctx.fillRect(X, Y + 3, TS, 1); ctx.fillRect(X, Y + 12, TS, 1); }
     },
 
     drawBuilding(ctx, i, b) {
@@ -360,6 +392,7 @@
       this.drawPeople(ctx);
       this.drawKing(ctx);
       this.drawMonster(ctx, dt);
+      this.drawBeasts(ctx, dt);
 
       ctx.drawImage(this.fogC, 0, 0);
       this.drawRevealAnims(ctx, dt);
@@ -394,6 +427,14 @@
         if (!g.nodeW[k]) continue;
         const n = w.nodes[k];
         face(n.x * TS, n.y * TS);
+      }
+      // король обыскивает заброшенный лагерь
+      if (g.s.camp) {
+        const n = w.nodes[g.s.camp.k], x = n.x * TS, y = n.y * TS;
+        ctx.fillStyle = '#0b0b0b';
+        ctx.fillRect(x + 1, y + 15, 14, 3);
+        ctx.fillStyle = '#ffd04a';
+        ctx.fillRect(x + 2, y + 16, Math.round(12 * (1 - g.s.camp.t / 12)), 1);
       }
       // катакомбы: житель внутри + сколько ему осталось
       for (const e of g.s.exp) {
@@ -531,6 +572,39 @@
       else ctx.drawImage(img, Math.round(x), Math.round(y));
     },
 
+    // звери из логова и лагеря; стрелы сторожевых башен
+    drawBeasts(ctx, dt) {
+      const g = G.Game;
+      for (const b of g.beasts) {
+        const spr = Math.floor(this.time * 9) % 2 ? 'beast2' : 'beast';
+        if (b.flip) { ctx.save(); ctx.translate(Math.round(b.x) + 8, Math.round(b.y) - 10); ctx.scale(-1, 1); ctx.drawImage(G.SPR[spr], 0, 0); ctx.restore(); }
+        else ctx.drawImage(G.SPR[spr], Math.round(b.x) - 8, Math.round(b.y) - 10);
+      }
+      this.shots = this.shots || [];
+      for (let k = this.shots.length - 1; k >= 0; k--) {
+        const s = this.shots[k];
+        s.t += dt;
+        if (s.t > 0.35) { this.shots.splice(k, 1); continue; }
+        const p = Math.min(1, s.t / 0.15);
+        ctx.fillStyle = '#f2f0ea';
+        const n = 6;
+        for (let j = 0; j <= n; j++) {
+          const q = p - (j / n) * 0.3;
+          if (q < 0) continue;
+          ctx.fillRect(Math.round(s.x1 + (s.x2 - s.x1) * q), Math.round(s.y1 + (s.y2 - s.y1) * q), 1, 1);
+        }
+      }
+    },
+    // зона защиты сторожевой башни (радиус в клетках)
+    guardZone(ctx, i, strong) {
+      const w = G.Game.w, R = G.BUILDINGS.guard.guard, x = i % w.W, y = (i / w.W) | 0;
+      ctx.fillStyle = strong ? 'rgba(242,240,234,0.08)' : 'rgba(242,240,234,0.04)';
+      ctx.fillRect((x - R) * TS, (y - R) * TS, (2 * R + 1) * TS, (2 * R + 1) * TS);
+      ctx.strokeStyle = strong ? 'rgba(242,240,234,0.6)' : 'rgba(242,240,234,0.25)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect((x - R) * TS + 0.5, (y - R) * TS + 0.5, (2 * R + 1) * TS - 1, (2 * R + 1) * TS - 1);
+    },
+
     // чудовище бежит по пути от руин к морю
     drawMonster(ctx, dt) {
       const m = G.Game.s.monster;
@@ -574,11 +648,12 @@
       if (!g.skill('sight')) return;
       ctx.globalAlpha = 0.33 + Math.sin(this.time * 2) * 0.07;
       for (const r of w.regions) {
-        if (!g.explorable(r.id)) continue;
+        if (!g.nextToOpen(r.id)) continue;
         for (const k of w.regionNodes[r.id]) {
-          if (g.caveGone(k)) continue;
+          const spr = this.nodeSprite(k);
+          if (!spr) continue;
           const n = w.nodes[k];
-          ctx.drawImage(G.SPR['node_' + n.type], n.x * TS, n.y * TS);
+          ctx.drawImage(G.SPR[spr], n.x * TS, n.y * TS);
         }
       }
       ctx.globalAlpha = 1;
@@ -635,6 +710,9 @@
         }
       }
       if (tool === 'road') { this.drawRoadTool(ctx); return; }
+      // сторожевая башня: видно, где жители под защитой
+      if (tool === 'guard') for (const gi of g.guards()) this.guardZone(ctx, gi, false);
+      if (tool === 'guard' && h && h.x >= 0 && h.y >= 0 && h.x < w.W && h.y < w.H) this.guardZone(ctx, h.y * w.W + h.x, true);
       if (!h) return;
       const { x, y } = h;
       if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
@@ -661,6 +739,12 @@
         const k = w.nodeAt[i], b = g.bldAt.get(i);
         let pair = -1;
         if (b && b.t === 'pier') { this.outline(ctx, x, y, '#f2f0ea'); return; }
+        if (b && b.t === 'guard') { this.guardZone(ctx, i, true); this.outline(ctx, x, y, '#f2f0ea'); return; }
+        if (k >= 0 && w.nodes[k].type === 'lair') {
+          const R = 9;
+          ctx.strokeStyle = 'rgba(238,90,82,0.35)';
+          ctx.strokeRect((x - R) * TS + 0.5, (y - R) * TS + 0.5, (2 * R + 1) * TS - 1, (2 * R + 1) * TS - 1);
+        }
         if (b && b.node >= 0) pair = w.nodes[b.node].i;
         else if (k >= 0) pair = g.claimedBy(k);
         if (pair >= 0) this.dashLine(ctx, i, pair);
@@ -688,7 +772,7 @@
 
     costParts(cost) {
       const g = G.Game;
-      return Object.keys(cost).map((r) => ({ icon: 'ic_' + r, text: String(cost[r]), bad: (g.s.res[r] || 0) < cost[r] }));
+      return Object.keys(cost).map((r) => ({ icon: 'ic_' + r, text: String(cost[r]), bad: g.have(r) < cost[r] }));
     },
 
     drawRoadTool(ctx) {
@@ -728,7 +812,7 @@
       }
       this.outline(ctx, h.x, h.y, '#f2f0ea');
       const n = this.roadPreview.pave.length;
-      this.label = { x: h.x, y: h.y, parts: n ? [{ text: n + G.L(' кл.', ' tiles') }].concat(this.costParts(g.roadCost(n))) : [{ text: G.L('Дорога уже есть', 'The road is already here') }] };
+      this.label = { x: h.x, y: h.y, parts: n ? [{ text: n + G.L(' кл.', ' tiles') }].concat(this.costParts(g.roadCostPave(this.roadPreview.pave))) : [{ text: G.L('Дорога уже есть', 'The road is already here') }] };
     },
 
     // пунктир между мастерской и её ресурсом
@@ -760,37 +844,50 @@
       const z = Math.max(2, Math.round(this.cam.zoom * 0.7));
       // область, которую сейчас сам разведывает король: глаз вместо «?» и прогресс всегда на виду
       const kingT = g.s.phase === 'play' ? g.autoTarget() : -1;
+      const font = (px) => `600 ${Math.round(px * dpr)}px "Rubik", system-ui, sans-serif`;
+      const text = (t, x, y, col) => { ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(t, x + dpr, y + dpr); ctx.fillStyle = col; ctx.fillText(t, x, y); };
       for (const r of w.regions) {
-        if (!g.explorable(r.id)) continue;
+        const ex = g.explorable(r.id), blocked = !ex && g.beyondLimit(r.id);
+        if (!ex && !blocked) continue;
         let [sx, sy] = this.worldToScreen(r.labelX * TS + 8, r.labelY * TS + 8);
         sx *= dpr; sy *= dpr;
         if (sx < -80 || sy < -80 || sx > this.canvas.width + 80 || sy > this.canvas.height + 80) continue;
         const k = z * dpr;
-        const bob = Math.round(Math.sin(this.time * 2 + r.id) * 1.5 * dpr);
-        const king = kingT === r.id;
-        const hot = hoverRid === r.id || g.s.target === r.id || king;
-        ctx.globalAlpha = hot ? 1 : 0.6;
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(G.SPR[king ? 'ic_eye' : 'ic_question'], Math.round(sx - 4 * k), Math.round(sy - 9 * k) + bob, 8 * k, 8 * k);
-        const prog = g.s.progress[r.id], cost = g.exploreCost(r.id);
-        if (prog > 0 || hot) {
-          const bw = 22 * k, bh = 3 * k;
-          const bx = Math.round(sx - bw / 2), by = Math.round(sy + 2 * k);
-          ctx.fillStyle = '#000';
-          ctx.fillRect(bx - dpr * 2, by - dpr * 2, bw + dpr * 4, bh + dpr * 4);
-          ctx.fillStyle = '#3d3d3b';
-          ctx.fillRect(bx, by, bw, bh);
-          ctx.fillStyle = '#f2f0ea';
-          ctx.fillRect(bx, by, Math.round(bw * Math.min(1, prog / cost)), bh);
-          if (hot) {
-            ctx.font = `600 ${Math.round(14 * dpr)}px "Rubik", system-ui, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.fillStyle = '#000';
-            const txt = Math.floor(prog) + ' / ' + cost + G.L(' с', ' s');
-            ctx.fillText(txt, sx + dpr, by + bh + 17 * dpr + dpr);
-            ctx.fillStyle = '#f2f0ea';
-            ctx.fillText(txt, sx, by + bh + 17 * dpr);
+        // за границей разведки: какой уровень главного здания нужен
+        if (blocked) {
+          ctx.globalAlpha = hoverRid === r.id ? 0.9 : 0.45;
+          ctx.font = font(13);
+          text(G.roman(g.limitLevelFor(r.id)), sx, sy, '#9a9893');
+          continue;
+        }
+        const bob = Math.round(Math.sin(this.time * 2 + r.id) * 1.5 * dpr);
+        const king = kingT === r.id, paid = g.isPaid(r.id);
+        const hot = hoverRid === r.id || g.s.target === r.id || king;
+        // «!» — в области что-то есть (сундук, реликвия, лагерь, логово)
+        const find = w.regionNodes[r.id].some((n) => G.NODES[w.nodes[n].type].find && !g.findUsed(n));
+        ctx.globalAlpha = hot ? 1 : paid ? 0.85 : 0.6;
+        ctx.drawImage(G.SPR[king ? 'ic_eye' : find ? 'ic_excl' : 'ic_question'], Math.round(sx - 4 * k), Math.round(sy - 9 * k) + bob, 8 * k, 8 * k);
+        if (!paid) {
+          // ещё не снаряжена: при наведении — чем снарядить
+          if (hoverRid === r.id) {
+            ctx.globalAlpha = 1;
+            this.drawParts(ctx, [{ text: G.L('Снарядить:', 'Supplies:') }].concat(this.costParts(g.supplyOf(r.id))), sx, sy + 20 * dpr, 13, '#f2f0ea', true);
           }
+          continue;
+        }
+        const prog = g.s.progress[r.id], cost = g.exploreCost(r.id);
+        const bw = 22 * k, bh = 3 * k;
+        const bx = Math.round(sx - bw / 2), by = Math.round(sy + 2 * k);
+        ctx.fillStyle = '#000';
+        ctx.fillRect(bx - dpr * 2, by - dpr * 2, bw + dpr * 4, bh + dpr * 4);
+        ctx.fillStyle = '#3d3d3b';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = '#f2f0ea';
+        ctx.fillRect(bx, by, Math.round(bw * Math.min(1, prog / cost)), bh);
+        if (hot) {
+          ctx.font = font(14);
+          text(Math.floor(prog) + ' / ' + cost + G.L(' с', ' s'), sx, by + bh + 17 * dpr, '#f2f0ea');
         }
       }
       ctx.globalAlpha = 1;

@@ -17,7 +17,7 @@
   };
 
   const EN = {
-    TERRAIN: ['Sea', 'Shallows', 'Land', 'Land', 'Land', 'Land', 'Land'],
+    TERRAIN: ['Sea', 'Shallows', 'Land', 'Land', 'Land', 'Land', 'Mountains'],
     RES: {
       wood: ['Wood', 'Settlers chop it at groves. Needed for almost every building.'],
       stone: ['Stone', 'Quarried at stone boulders. Roads and foundations.'],
@@ -39,6 +39,10 @@
       berry: ['Berry bush', 'berry bush', 'Bushes full of berries. A settler gathers berries.'],
       fish: ['Fishing spot', 'fishing spot', 'Fish live here. A settler fishes from the shore.'],
       cave: ['Catacombs', 'catacombs', 'A dark passage into the rock. Send a settler to explore: they come back with loot or not at all. When the levels run out, the vaults collapse.'],
+      chest: ['Chest', 'chest', 'An old chest. Click to open it: there are various resources inside.'],
+      relic: ['Relic', 'relic', 'An ancient thing of the first seafarers. Pick it up: it gives prestige points.'],
+      camp: ['Abandoned camp', 'camp', 'Someone lived here before you. The king can search the camp: there may be treasure, or a beast.'],
+      lair: ['Beast lair', 'lair', 'Beasts come out of here and attack settlers nearby. A watchtower next to it keeps them in.'],
     },
     HALL: ['Tent', 'Hut', "Elder's house", 'Town hall', 'Citadel'],
     BUILDINGS: {
@@ -51,6 +55,7 @@
       smokehouse: ['Smokehouse', 'Smokes fish: 1 fish (1 food) → 1 smoked fish (3 food). Place it at a fishing spot.'],
       mine: ['Mine', 'Smelts gold into ingots. Place it next to a gold vein.'],
       forge: ['Forge', 'Makes tools from planks and ingots. Can be placed anywhere.'],
+      guard: ['Watchtower', 'An archer on the tower protects settlers within 3 tiles: a beast dies from one shot. Next to a lair it keeps the beasts in. Does not work against the catacomb monster. Needs a road.'],
       market: ['Market', 'Placed by the water. Barter resources at a labour-cost rate. With a trader it trades on its own.'],
       pier: ['Pier', 'Placed by the water. Send up to 10 settlers to sea: the ship sails beyond the horizon and comes back with loot, or does not come back.'],
       manor: ['Manor', 'A large stone house. Needs a road.'],

@@ -98,6 +98,47 @@
         R.addFloat(n.x * TS + 8, n.y * TS, G.L('не вернулся', 'lost'), { size: 17, color: '#ee7a72', life: 2 });
       }
     });
+    // находки
+    G.on('find', (e) => {
+      const n = G.Game.w.nodes[e.k], x = n.x * TS + 8, y = n.y * TS;
+      const lootParts = (o) => Object.keys(o).map((r) => ({ icon: 'ic_' + r, text: '+' + o[r] }));
+      const lootHtml = (o) => Object.keys(o).map((r) => `<span class="cost">${ic('ic_' + r)}+${o[r]}</span>`).join(' ');
+      if (e.kind !== 'campStart') { R.buildStatic(); R.redrawAll(); }
+      if (G.offline) return;
+      if (e.kind === 'chest') {
+        G.Audio.coin(); puff(n.x, n.y);
+        R.addFloat(x, y, '', { parts: lootParts(e.loot), size: 17, life: 2.2 });
+      } else if (e.kind === 'relic') {
+        G.Audio.reveal(); puff(n.x, n.y);
+        R.addFloat(x, y, '', { parts: [{ icon: 'ic_star', text: '+' + e.pts }], size: 20, life: 2.4, color: '#ffd04a' });
+        G.UI.toast(`${ic('ic_star')} ${G.L(`Реликвия! +${e.pts} очков престижа`, `A relic! +${e.pts} prestige points`)}`);
+      } else if (e.kind === 'campStart') {
+        G.Audio.tick();
+        R.addFloat(x, y, G.L('Король обыскивает лагерь…', 'The king searches the camp…'), { size: 14, life: 1.8 });
+      } else if (e.kind === 'camp') {
+        G.Audio.coin();
+        G.UI.event({ title: e.big ? G.L('Сокровище!', 'A treasure!') : G.L('Заброшенный лагерь', 'Abandoned camp'),
+          text: e.big ? G.L('Под истлевшим полом палатки король нашёл тайник.', 'Under the rotten floor of the tent the king found a hidden cache.') : G.L('Король собрал всё полезное, что осталось после прежних хозяев.', 'The king gathered everything useful the old owners left behind.'),
+          loot: lootHtml(e.loot) });
+        R.addFloat(x, y, '', { parts: lootParts(e.loot), size: 17, life: 2.2 });
+      } else if (e.kind === 'campBeast') {
+        G.Audio.error();
+        G.UI.event({ title: G.L('Зверь в лагере!', 'A beast in the camp!'), kind: 'bad',
+          text: G.L('В лагере жил зверь — король его разбудил. Зверь нападёт на жителей поблизости, если рядом нет сторожевой башни.', 'A beast lived in the camp and the king woke it. It will attack settlers nearby unless a watchtower is close.') });
+      }
+    });
+    G.on('beast', ({ x, y }) => { if (!G.offline) R.addFloat(x, y - 10, G.L('Зверь!', 'A beast!'), { color: '#ee7a72', size: 15, life: 1.4 }); });
+    G.on('beastKill', ({ x, y }) => {
+      G.Audio.error();
+      R.addFloat(x, y - 8, '', { parts: [{ icon: 'ic_person', text: '−1' }], color: '#ee7a72', size: 16, life: 1.6 });
+      for (let k = 0; k < 10; k++) R.sparks.push({ x: x + Math.random() * 8 - 4, y: y + Math.random() * 6 - 3, t: 0, life: 0.5, vy: -8, c: '#ee5a52' });
+    });
+    G.on('beastShot', ({ x, y, tx, ty }) => {
+      G.Audio.tick();
+      (R.shots = R.shots || []).push({ x1: tx, y1: ty, x2: x, y2: y - 4, t: 0 });
+      R.addFloat(x, y - 10, G.L('Зверь убит', 'Beast shot'), { size: 14, life: 1.4 });
+      for (let k = 0; k < 8; k++) R.sparks.push({ x: x + Math.random() * 8 - 4, y: y - 4 + Math.random() * 6, t: 0, life: 0.5, vy: -6, c: '#9a9893' });
+    });
     G.on('caveGone', (k) => { if (G.offline) { R.buildStatic(); R.redrawAll(); return; } R.collapseFx(k); G.Audio.build(); });
     // чудовище из руин
     G.on('monster', ({ k }) => {
@@ -159,7 +200,8 @@
     G.UI.updateSoundBtn();
     G.UI.tick();
     if (G.Game.s.phase === 'voyage') G.Prestige.open('voyage');
-    if (!loaded) setTimeout(() => G.UI.toast(G.L('Туман окутал остров. Кликайте по нему, чтобы разведать земли.', 'Fog covers the island. Click it to scout the land.')), 600);
+    // вступление — один раз для нового игрока (и после «Новой игры»)
+    if (!G.Game.s.intro) setTimeout(() => G.UI.showIntro(), 300);
 
     bindInput(canvas);
     window.addEventListener('resize', () => { R.resize(); if (document.getElementById('ups').classList.contains('show')) G.UI.placeUps(); });
@@ -214,6 +256,20 @@
     if (rid < 0) { R.addFloat(wx, wy, G.L('Открытое море', 'Open sea'), { color: '#9a9893', size: 13 }); return; }
     if (!g.s.revealed[rid]) {
       const r = g.exploreClick(rid);
+      if (!r.ok && r.reason === 'limit') {
+        R.addFloat(wx, wy, G.L(`Граница разведки: нужно главное здание ${G.roman(g.limitLevelFor(rid))}`, `Scouting border: needs main building ${G.roman(g.limitLevelFor(rid))}`), { color: '#9a9893', size: 14, life: 1.6 });
+        G.Audio.error();
+        return;
+      }
+      if (!r.ok && r.reason === 'supply') { R.addFloat(wx, wy, r.text, { color: '#ee7a72', size: 15, life: 2 }); G.Audio.error(); return; }
+      if (r.ok && r.paid) {
+        // снарядили разведку: король идёт к области
+        g.kingScout(rid, x, y);
+        R.addCostFloat(wx, wy, r.paid);
+        R.addFloat(wx, wy - 14, G.L('Разведка снаряжена', 'Scouting supplied'), { size: 15, life: 1.6 });
+        G.Audio.coin();
+        return;
+      }
       if (!r.ok && r.reason === 'fast') {
         // король не успевает за слишком частыми кликами
         if (performance.now() - (clickTile.slowAt || 0) > 700) {
@@ -243,6 +299,7 @@
       if (k >= 0) {
         const r = g.toggleNode(k);
         if (!r.ok) return err(r.reason);
+        if (r.find) return;
         const label = w.nodes[k].type === 'cave' ? G.L('ушёл в катакомбы', 'went into the catacombs') : r.on ? G.L('на работе', 'at work') : G.L('свободен', 'free');
         R.addFloat(x * TS + 8, y * TS - 2, '', { parts: [{ icon: 'ic_person', text: (r.on ? '+ ' : '− ') + label }], size: 18, color: r.on ? '#f2f0ea' : '#bdbab2', life: 1.4 });
         r.on ? G.Audio.assign() : G.Audio.unassign();
@@ -441,6 +498,11 @@
     const keys = {};
     window.addEventListener('keydown', (e) => {
       if (document.getElementById('ups').classList.contains('show') && e.key === 'Escape') { G.UI.closeUps(); return; }
+      // открыто окно построек уровня: цифра выбирает постройку, Esc закрывает
+      if (G.UI.tierOpen) {
+        if (e.key === 'Escape') { G.UI.closeTier(); return; }
+        if (/^[1-9]$/.test(e.key)) { G.UI.pickTier(+e.key); return; }
+      }
       if (document.getElementById('market').classList.contains('show')) {
         if (e.key === 'Escape') G.UI.closeMarket();
         return;
@@ -450,8 +512,10 @@
         if (e.key === 'Enter') { const b = document.querySelector('#modal.show .btn.primary'); if (b) { e.preventDefault(); b.click(); } }
         return;
       }
-      const map = { '1': 'hand', '2': 'road', '3': 'house', '4': 'sawmill', '5': 'mason', '6': 'kitchen', '7': 'mine', m: 'market', 'ь': 'market', k: 'smokehouse', 'л': 'smokehouse', f: 'forge', 'а': 'forge', p: 'pier', 'з': 'pier', '8': 'manor', '9': 'tower', '0': 'obelisk', x: 'demolish', 'ч': 'demolish' };
+      const map = { '1': 'hand', '2': 'road', '3': 'house', m: 'market', 'ь': 'market', k: 'smokehouse', 'л': 'smokehouse', f: 'forge', 'а': 'forge', p: 'pier', 'з': 'pier', g: 'guard', 'п': 'guard', x: 'demolish', 'ч': 'demolish' };
       const k = e.key.toLowerCase();
+      const tiers = { '4': 2, '5': 3, '6': 4, '7': 5 };
+      if (tiers[k]) { G.UI.toggleTier(tiers[k]); return; }
       if (map[k]) { G.UI.setTool(map[k]); return; }
       if (e.key === 'Escape') { if (R.roadStart >= 0) cancelRoad(); else G.UI.setTool('hand'); return; }
       if (e.key === '+' || e.key === '=') R.zoomAt(R.cssW / 2, R.cssH / 2, 1.2);

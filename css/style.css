@@ -134,6 +134,32 @@ body[data-tool="hand"] #world { cursor: pointer; }
 .up-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; font-size: var(--fs-title); }
 .up-head b { font-weight: 700; }
 .up-head .dim { font-size: var(--fs-small); font-weight: 400; margin-top: 2px; }
+/* обучающая подсказка — слева над кнопкой главного здания */
+#hint { position: fixed; left: 14px; bottom: 150px; z-index: 12; width: min(320px, calc(100vw - 28px)); display: none; }
+#hint.show { display: block; animation: hintIn .25s steps(3); }
+@keyframes hintIn { from { transform: translateY(8px); opacity: 0; } }
+.hint-card { position: relative; padding: 10px 40px 10px 12px; background: var(--panel); font-size: var(--fs-small); line-height: 1.4; color: var(--text2);
+  box-shadow: 0 -2px 0 0 var(--text), 0 2px 0 0 var(--text), -2px 0 0 0 var(--text), 2px 0 0 0 var(--text); }
+.hint-card b { display: block; margin-bottom: 2px; color: var(--text); font-size: var(--fs-body); }
+.hint-card p { margin: 0; }
+.hint-card .hint-x { position: absolute; top: 6px; right: 6px; min-height: 28px; width: 28px; padding: 0; }
+#modal.intro .modal-box { width: min(400px, 100%); }
+#modal.intro .modal-body p { color: var(--text); }
+@media (max-width: 760px) { #hint { left: 10px; width: calc(100vw - 20px); } .hint-card { padding: 7px 38px 7px 10px; font-size: 12px; } .hint-card b { font-size: 13px; } }
+
+/* окно построек уровня (4–7): значки как в улучшениях города */
+#bmenu {
+  position: fixed; z-index: 30; display: none; padding: 12px 14px; background: var(--panel);
+  box-shadow: 0 -2px 0 0 var(--line2), 0 2px 0 0 var(--line2), -2px 0 0 0 var(--line2), 2px 0 0 0 var(--line2);
+}
+#bmenu.show { display: block; }
+.bm-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px 16px; padding: 10px 4px 16px; }
+.bm-grid .uw-node { position: relative; transform: none; }
+.bm-grid .uw-node.owned { box-shadow: 0 -3px 0 0 var(--text), 0 3px 0 0 var(--text), -3px 0 0 0 var(--text), 3px 0 0 0 var(--text); }
+.uw-node.poor img { opacity: .4; filter: grayscale(1); }
+.tool .caret { position: absolute; right: 3px; top: 0; font-size: 11px; color: var(--dim); }
+.tool.tier.active .caret { color: var(--text); }
+
 /* паутина улучшений города: значки с уровнем, сверху вниз */
 .uw { position: relative; width: 100%; margin-top: 4px; }
 .uw-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -392,9 +418,12 @@ body[data-tool="hand"] #world { cursor: pointer; }
   .btn.action { width: auto; min-width: 120px; }
   .btn.ups { width: 60px; height: 52px; }
   #ups { padding: 10px 12px; }
-  .tool { width: 52px; height: 52px; }
-  .tool img { width: 32px; height: 32px; }
+  /* 8 кнопок в ряд помещаются на 360 px */
+  .tool { width: 40px; height: 44px; }
+  .tool img { width: 28px; height: 28px; }
   .tool .key { display: none; }
+  .tool .req, .tool .caret { font-size: 10px; }
+  #tools { gap: 5px; justify-content: center; }
   .btn.action { height: 52px; }
   .btn.action > img.ic { top: 10px; }
   #map-ctrl { bottom: 170px; right: 10px; }

@@ -15,18 +15,53 @@
     { id: 'hand', key: '1', icon: 'tool_hand', name: G.L('Взаимодействие', 'Interact'), desc: G.L('Клик по ресурсу или мастерской — поставить или снять жителя. Клик по туману — разведка.', 'Click a resource or workshop to place or remove a settler. Click the fog to scout.') },
     { id: 'road', key: '2', icon: 'tool_road' },
     { id: 'house', key: '3', icon: 'house' },
-    { id: 'sawmill', key: '4', icon: 'sawmill' },
-    { id: 'mason', key: '5', icon: 'mason' },
-    { id: 'kitchen', key: '6', icon: 'kitchen' },
-    { id: 'smokehouse', key: 'K', icon: 'smokehouse' },
-    { id: 'mine', key: '7', icon: 'mine' },
-    { id: 'forge', key: 'F', icon: 'forge' },
-    { id: 'market', key: 'M', icon: 'market' },
-    { id: 'pier', key: 'P', icon: 'pier' },
-    { id: 'manor', key: '8', icon: 'manor' },
-    { id: 'tower', key: '9', icon: 'tower' },
-    { id: 'obelisk', key: '0', icon: 'obelisk' },
+    // 4–7: выпадающие окна построек по уровню главного здания
+    { tier: 2, key: '4' },
+    { tier: 3, key: '5' },
+    { tier: 4, key: '6' },
+    { tier: 5, key: '7' },
     { id: 'demolish', key: 'X', icon: 'tool_demolish', name: G.L('Снос', 'Demolish'), desc: G.L('Снести постройку или дорогу. Возвращается половина стоимости.', 'Demolish a building or road. Half the cost comes back.') },
+  ];
+
+  // быстрые клавиши-буквы для частых построек
+  const LETTERS = { smokehouse: 'K', forge: 'F', market: 'M', pier: 'P', guard: 'G' };
+  const TIER_KEY = { 2: '4', 3: '5', 4: '6', 5: '7' };
+  const tierList = (lvl) => G.BUILD_ORDER.filter((t) => t !== 'road' && t !== 'house' && (G.BUILDINGS[t].lvl || 1) === lvl);
+  const tierOf = (id) => (G.BUILDINGS[id] && id !== 'road' && id !== 'house' ? G.BUILDINGS[id].lvl || 1 : 0);
+  G.TOOL_LETTERS = LETTERS;
+
+  // обучающие подсказки: показываются по ситуации, по одной, пока игрок не сделает дело или не закроет
+  const nodeOf = (g, type, test) => g.w.nodes.some((n, k) => n.type === type && g.isRevealedTile(n.i) && (!test || test(k)));
+  const worked = (g, type) => g.w.nodes.some((n, k) => n.type === type && g.nodeW[k]);
+  const offRoad = (g) => [...g.bldAt.values()].some((b) => b.t !== 'hall' && !b.on);
+  const WORKSHOPS = ['sawmill', 'mason', 'kitchen', 'smokehouse', 'mine', 'forge'];
+  const TIPS = [
+    { id: 'scout', when: (g) => !g.s.paid.some(Boolean) && g.revealedCount() <= 1, done: (g) => g.s.paid.some(Boolean),
+      ru: 'Кликните по туману со знаком «?» рядом с лагерем — король снарядит разведку. Она стоит еды.', en: 'Click the fog with a «?» next to the camp: the king will set out to scout. It costs food.' },
+    { id: 'berry', when: (g) => nodeOf(g, 'berry') && !worked(g, 'berry'), done: (g) => worked(g, 'berry'),
+      ru: 'Поставьте жителя на ягодный куст — кликните по нему левой кнопкой.', en: 'Put a settler on a berry bush: left-click it.' },
+    { id: 'tree', when: (g) => g.s.tips.berry && nodeOf(g, 'tree') && !worked(g, 'tree'), done: (g) => worked(g, 'tree'),
+      ru: 'Дерево нужно для домов и разведки: поставьте жителя на рощу.', en: 'Wood is needed for houses and scouting: put a settler on a grove.' },
+    { id: 'house', when: (g) => g.s.pop + g.s.queue.length >= g.cap && !g.countOf('house'), done: (g) => g.countOf('house') > 0,
+      ru: 'Мест больше нет. Постройте дом (клавиша 3) — в нём поселятся новые жители.', en: 'No free places. Build a house (key 3) for new settlers.' },
+    { id: 'road', when: offRoad, done: (g) => g.countOf('house') > 0 && !offRoad(g),
+      ru: 'Проведите дорогу от главного здания к постройке (клавиша 2) — без дороги она не работает.', en: 'Lead a road from the main building to the building (key 2): without a road it does not work.' },
+    { id: 'border', when: (g) => g.s.hallLvl === 1 && !g.w.regions.some((r) => g.explorable(r.id)) && g.w.regions.some((r) => g.beyondLimit(r.id)), done: (g) => g.s.hallLvl >= 2,
+      ru: 'Дальше разведчики не пойдут: граница — 2 шага от лагеря. Улучшите главное здание кнопкой слева внизу.', en: 'The scouts go no further: the border is 2 steps from the camp. Upgrade the main building (bottom left).' },
+    { id: 'hall', when: (g) => g.s.hallLvl === 1 && g.canAfford(g.costOfHall()), done: (g) => g.s.hallLvl >= 2,
+      ru: 'Можно улучшить главное здание (кнопка слева внизу): откроются мастерские и дальние области.', en: 'You can upgrade the main building (bottom left): it unlocks workshops and farther areas.' },
+    { id: 'chest', when: (g) => nodeOf(g, 'chest', (k) => !g.findUsed(k)), done: (g) => nodeOf(g, 'chest', (k) => g.findUsed(k)),
+      ru: 'Найден сундук! Кликните по нему рукой, чтобы открыть.', en: 'A chest! Click it with the hand to open it.' },
+    { id: 'relic', when: (g) => nodeOf(g, 'relic', (k) => !g.findUsed(k)), done: (g) => nodeOf(g, 'relic', (k) => g.findUsed(k)),
+      ru: 'На острове лежит реликвия — подберите её кликом: она даёт очки престижа.', en: 'A relic lies on the island: pick it up with a click, it gives prestige points.' },
+    { id: 'camp', when: (g) => nodeOf(g, 'camp', (k) => !g.findUsed(k)), done: (g) => nodeOf(g, 'camp', (k) => g.findUsed(k)),
+      ru: 'Заброшенный лагерь: кликните — король обыщет его. Там бывает сокровище… или зверь.', en: 'An abandoned camp: click it and the king will search it. There may be treasure… or a beast.' },
+    { id: 'lair', when: (g) => nodeOf(g, 'lair', (k) => g.guardedTile(g.w.nodes[k].i) === null), done: (g) => nodeOf(g, 'lair', (k) => g.guardedTile(g.w.nodes[k].i) !== null),
+      ru: 'Логово зверей! Звери нападают на жителей рядом. Постройте возле него сторожевую башню (меню 4).', en: 'A beast lair! Beasts attack settlers nearby. Build a watchtower next to it (menu 4).' },
+    { id: 'workshop', when: (g) => g.s.hallLvl >= 2 && !WORKSHOPS.some((t) => g.countOf(t)), done: (g) => WORKSHOPS.some((t) => g.countOf(t)),
+      ru: 'Мастерские — в меню 4: лесопилка делает доски из дерева, кухня — обеды из ягод. Ставьте их рядом с ресурсом.', en: 'Workshops are in menu 4: the sawmill makes planks, the kitchen cooks meals. Place them next to a resource.' },
+    { id: 'ups', when: (g) => g.s.hallLvl >= 2 && g.upsAffordable() > 0 && !Object.keys(g.s.up).length, done: (g) => Object.keys(g.s.up).length > 0,
+      ru: 'Улучшения города (шестерёнка справа внизу) ускоряют добычу, мастерские и разведку короля.', en: 'Town upgrades (the gear, bottom right) speed up gathering, workshops and the king.' },
   ];
 
   const UI = (G.UI = {
@@ -35,6 +70,15 @@
 
     init() {
       this.tipEl = $('#tooltip');
+      this.hintEl = el('div', '');
+      this.hintEl.id = 'hint';
+      document.body.appendChild(this.hintEl);
+      this.hintEl.addEventListener('click', (e) => {
+        if (!e.target.closest('.hint-x')) return;
+        const id = this.hintEl.dataset.id;
+        if (id) G.Game.s.tips[id] = true;
+        this.showHint(null);
+      });
       this.buildTop();
       this.buildToolbar();
       this.setTool('hand');
@@ -284,7 +328,18 @@
       const bar = $('#tools');
       bar.innerHTML = '';
       this.toolBtns = {};
+      this.tierBtns = {};
+      this.tierPick = {};
       for (const t of TOOLS) {
+        if (t.tier) {
+          const lvl = t.tier, b = el('button', 'tool tier');
+          b.innerHTML = `<img src="${G.ICON_URL[tierList(lvl)[0]]}" alt=""><span class="key">${t.key}</span><span class="req">${G.roman(lvl)}</span><span class="caret">▾</span>`;
+          b.onclick = (e) => { e.stopPropagation(); this.toggleTier(lvl); G.Audio.tick(); };
+          this.bindTip(b, () => this.tierTip(lvl));
+          bar.appendChild(b);
+          this.tierBtns[lvl] = b;
+          continue;
+        }
         const b = el('button', 'tool');
         b.innerHTML = `<img src="${G.ICON_URL[t.icon]}" alt=""><span class="key">${t.key}</span><span class="req"></span>`;
         b.onclick = () => { this.setTool(t.id); G.Audio.tick(); };
@@ -293,6 +348,15 @@
         this.toolBtns[t.id] = b;
         if (t.id === 'road' || t.id === 'demolish' || t.id === 'hand') b.classList.add('special');
       }
+      // окно построек уровня (в стиле окна улучшений города)
+      const bm = el('div', '');
+      bm.id = 'bmenu';
+      document.body.appendChild(bm);
+      bm.addEventListener('click', (e) => this.onTierClick(e));
+      document.addEventListener('pointerdown', (e) => {
+        if (!this.tierOpen || e.target.closest('#bmenu') || e.target.closest('.tool.tier')) return;
+        this.closeTier();
+      });
       const up = $('#btn-upgrade');
       up.onclick = () => this.doUpgrade();
       this.bindTip(up, () => this.upgradeTip());
@@ -335,8 +399,76 @@
       if (d.unique && g.countOf(t.id)) html += `<div class="row">${G.L('Уже построен на этом острове', 'Already built on this island')}</div>`;
       if (t.id === 'obelisk') html += `<div class="row">${G.L('Бонус престижа', 'Prestige bonus')}: <b>+${Math.round(g.obeliskBonus() * 100)}%</b></div>`;
       if ((d.lvl || 1) > g.s.hallLvl) html += `<div class="row bad">${G.L('Нужно главное здание', 'Needs main building')} ${G.roman(d.lvl)}: ${G.HALL[d.lvl - 1].name}</div>`;
-      html += `<div class="row dim">${G.L('Клавиша', 'Key')}: ${t.key}</div>`;
+      html += `<div class="row dim">${G.L('Клавиша', 'Key')}: ${this.keyOf(t.id)}</div>`;
       return html;
+    },
+    // клавиша постройки: «4, затем 2» и буква, если есть
+    keyOf(id) {
+      const lvl = tierOf(id);
+      const tool = TOOLS.find((x) => x.id === id);
+      if (!lvl) return tool ? tool.key : '';
+      const n = tierList(lvl).indexOf(id) + 1;
+      return `${TIER_KEY[lvl]} → ${n}` + (LETTERS[id] ? ` ${G.L('или', 'or')} ${LETTERS[id]}` : '');
+    },
+    tierTip(lvl) {
+      const g = G.Game, names = tierList(lvl).map((t) => G.BUILDINGS[t].name).join(', ');
+      return `<h4>${G.L('Постройки', 'Buildings')} ${G.roman(lvl)}</h4><p>${names}</p>`
+        + (g.s.hallLvl < lvl ? `<div class="row bad">${G.L('Нужно главное здание', 'Needs main building')} ${G.roman(lvl)}: ${G.HALL[lvl - 1].name}</div>` : '')
+        + `<div class="row dim">${G.L('Клавиша', 'Key')}: ${TIER_KEY[lvl]}</div>`;
+    },
+    toggleTier(lvl) {
+      if (this.tierOpen === lvl) { this.closeTier(); return; }
+      this.closeUps();
+      this.hideTip();
+      this.tierOpen = lvl;
+      const bm = $('#bmenu'), list = tierList(lvl), g = G.Game;
+      bm.innerHTML = `<div class="up-head"><div><b>${G.L('Постройки', 'Buildings')} ${G.roman(lvl)} · ${G.HALL[lvl - 1].name}</b><div class="dim">${this.noHover() ? G.L('Удерживайте значок — описание', 'Hold an icon for details') : G.L('Наведите на значок — описание, клик — выбрать', 'Hover an icon for details, click to pick')}</div></div><button class="btn icon-only small bm-x" aria-label="${G.L('Закрыть', 'Close')}">×</button></div>
+        <div class="bm-grid"></div>`;
+      const grid = bm.querySelector('.bm-grid');
+      this.tierNodes = {};
+      list.forEach((id, k) => {
+        const b = el('button', 'uw-node bm-node');
+        b.dataset.id = id;
+        b.innerHTML = `<img src="${G.ICON_URL[id]}" alt=""><span class="lvl">${k + 1}${LETTERS[id] ? ' · ' + LETTERS[id] : ''}</span>`;
+        this.bindTip(b, () => this.toolTip({ id }));
+        grid.appendChild(b);
+        this.tierNodes[id] = b;
+      });
+      bm.classList.add('show');
+      const btn = this.tierBtns[lvl].getBoundingClientRect();
+      const w = Math.min(420, window.innerWidth - 20);
+      bm.style.width = w + 'px';
+      bm.style.left = Math.max(10, Math.min(window.innerWidth - w - 10, btn.left + btn.width / 2 - w / 2)) + 'px';
+      bm.style.bottom = (window.innerHeight - btn.top + 12) + 'px';
+      this.updateTier();
+      if (g.s.hallLvl < lvl) this.toast(G.L(`Постройки ${G.roman(lvl)} откроются с главным зданием ${G.roman(lvl)}: ${G.HALL[lvl - 1].name}`, `Buildings ${G.roman(lvl)} unlock with main building ${G.roman(lvl)}: ${G.HALL[lvl - 1].name}`));
+    },
+    closeTier() { this.tierOpen = 0; $('#bmenu').classList.remove('show'); this.hideTip(); },
+    updateTier() {
+      if (!this.tierOpen) return;
+      const g = G.Game;
+      for (const id in this.tierNodes) {
+        const d = G.BUILDINGS[id], b = this.tierNodes[id];
+        const locked = (d.lvl || 1) > g.s.hallLvl || (!!d.unique && g.countOf(id) > 0);
+        const cls = 'uw-node bm-node' + (locked ? ' locked' : g.canAfford(g.costOf(id)) ? ' available' : ' poor') + (G.R.tool === id ? ' owned' : '');
+        if (b.className !== cls) b.className = cls;
+      }
+    },
+    pickTier(n) {
+      const id = tierList(this.tierOpen)[n - 1];
+      if (id) { this.setTool(id); this.closeTier(); G.Audio.tick(); }
+    },
+    onTierClick(e) {
+      const t = e.target.closest('button');
+      if (!t) return;
+      if (t.classList.contains('bm-x')) { this.closeTier(); return; }
+      const id = t.dataset.id;
+      if (!id) return;
+      const d = G.BUILDINGS[id];
+      if ((d.lvl || 1) > G.Game.s.hallLvl) { G.Audio.error(); this.toast(G.L('Нужно главное здание ', 'Needs main building ') + G.roman(d.lvl), 'bad'); return; }
+      this.setTool(id);
+      this.closeTier();
+      G.Audio.tick();
     },
     callTip() {
       const g = G.Game, c = g.callCost(), q = g.s.queue;
@@ -395,14 +527,26 @@
       if (G.cancelRoad) G.cancelRoad();
       G.R.tool = id;
       for (const k in this.toolBtns) this.toolBtns[k].classList.toggle('active', k === id);
+      // кнопка уровня показывает выбранную постройку
+      const lvl = tierOf(id);
+      if (lvl && this.tierBtns[lvl]) { this.tierPick[lvl] = id; this.tierBtns[lvl].querySelector('img').src = G.ICON_URL[id]; }
+      for (const l in this.tierBtns) this.tierBtns[l].classList.toggle('active', +l === lvl);
       document.body.dataset.tool = id;
     },
 
     updateToolbar() {
       const g = G.Game;
+      for (const l in this.tierBtns) {
+        const btn = this.tierBtns[l], pick = this.tierPick[l] || tierList(+l)[0];
+        btn.classList.toggle('locked', g.s.hallLvl < +l);
+        btn.classList.toggle('poor', !tierList(+l).some((t) => g.canAfford(g.costOf(t))));
+        const img = btn.querySelector('img');
+        if (img.getAttribute('src') !== G.ICON_URL[pick]) img.src = G.ICON_URL[pick];
+      }
+      this.updateTier();
       for (const t of TOOLS) {
         const d = G.BUILDINGS[t.id];
-        if (!d) continue;
+        if (!d || !this.toolBtns[t.id]) continue;
         const btn = this.toolBtns[t.id], locked = (d.lvl || 1) > g.s.hallLvl;
         btn.classList.toggle('poor', !g.canAfford(g.costOf(t.id)));
         // второй аргумент toggle — строго true/false, иначе класс переключается каждый тик (мигание)
@@ -453,8 +597,22 @@
       const i = y * w.W + x, rid = w.region[i], reg = w.regions[rid];
       if (rid < 0) return '';
       if (!g.s.revealed[rid]) {
+        if (g.beyondLimit(rid)) {
+          const L = g.limitLevelFor(rid);
+          return `<h4>${G.L('За границей разведки', 'Beyond the scouting border')}</h4>
+            <div class="row">${G.L(`Область в ${w.regions[rid].hops} шагах от лагеря. Сейчас разведчики ходят на ${g.exploreLimit()}.`, `This area is ${w.regions[rid].hops} steps from the camp. Scouts now go ${g.exploreLimit()} steps.`)}</div>
+            <div class="row bad">${G.L('Нужно главное здание', 'Needs main building')} ${G.roman(L)}: ${G.HALL[L - 1].name}</div>`;
+        }
         if (!g.explorable(rid)) return `<div class="row dim">${G.L('Туман. Сначала разведайте соседние области.', 'Fog. Scout the neighbouring areas first.')}</div>`;
         const cost = g.exploreCost(rid), prog = g.s.progress[rid];
+        const finds = w.regionNodes[rid].some((n) => G.NODES[w.nodes[n].type].find && !g.findUsed(n));
+        if (!g.isPaid(rid)) {
+          return `<h4>${G.L('Неизведанная область', 'Unexplored area')}</h4>
+            <div class="row">${G.L('Снаряжение', 'Supplies')}: ${this.costHtml(g.supplyOf(rid))}</div>
+            <div class="row dim">${G.L(`Разведка: ${cost} с, ${w.regions[rid].hops} ${G.plural(w.regions[rid].hops, 'шаг', 'шага', 'шагов')} от лагеря`, `Scouting: ${cost} s, ${w.regions[rid].hops} ${G.plural(w.regions[rid].hops, 'step', 'steps')} from the camp`)}</div>
+            ${finds ? `<div class="row">${G.L('«!» — здесь что-то есть', '«!» — something is here')}</div>` : ''}
+            <div class="hint">${g.canAfford(g.supplyOf(rid)) ? G.L('Клик — снарядить разведку', 'Click to supply the scouts') : G.L('Не хватает снаряжения', 'Not enough supplies')}</div>`;
+        }
         let sight = '';
         if (g.skill('sight')) {
           const cnt = {};
@@ -473,6 +631,19 @@
       const head = `<div class="region">${reg.name}</div>`;
       const k = w.nodeAt[i];
       const b = g.bldAtTile(i);
+      if (w.mount[i]) return head + `<h4>${G.L('Горы', 'Mountains')}</h4><p>${G.L('Непроходимая гряда: ни строить, ни проложить дорогу. Области за горами открываются в обход.', 'An impassable ridge: no buildings, no roads. Areas behind it are reached by going around.')}</p>`;
+      if (w.inland[i] && !g.roads[i]) return head + `<h4>${G.L('Река', 'River')}</h4><p>${G.L(`Дорогу через воду можно проложить мостом: ${G.BAL.bridgeWood} дерева за клетку.`, `A road can cross the water as a bridge: ${G.BAL.bridgeWood} wood per tile.`)}</p>`;
+      if (k >= 0 && G.NODES[w.nodes[k].type].find) {
+        const n = w.nodes[k], def = G.NODES[n.type], used = g.findUsed(k);
+        let body = `<h4>${icon(this.findIcon(k), 'big')} ${def.name}</h4><p>${def.desc}</p>`;
+        if (n.type === 'relic' && !used) body += `<div class="row">${G.L('Даст', 'Gives')}: <b>+${g.relicPoints(k)}</b> ${icon('ic_star')}</div>`;
+        if (n.type === 'camp' && g.s.camp && g.s.camp.k === k) body += `<div class="row">${G.L(`Король обыскивает: ещё ${Math.ceil(g.s.camp.t)} с`, `The king is searching: ${Math.ceil(g.s.camp.t)} s left`)}</div>`;
+        if (n.type === 'lair') {
+          const guarded = g.guardedTile(n.i) !== null;
+          body += `<div class="row ${guarded ? '' : 'bad'}">${guarded ? G.L('Под охраной сторожевой башни — звери не выходят', 'Guarded by a watchtower: no beasts come out') : G.L('Звери выходят примерно раз в 2 минуты', 'Beasts come out about every 2 minutes')}</div>`;
+        } else body += `<div class="hint">${used ? G.L('Здесь уже пусто', 'Nothing left here') : n.type === 'camp' ? G.L('Клик — король обыщет лагерь', 'Click: the king searches the camp') : G.L('Клик — забрать', 'Click to take it')}</div>`;
+        return head + body;
+      }
       if (k >= 0 && g.caveGone(k)) {
         return head + G.L(`<h4>${icon('node_ruins', 'big')} Развалины</h4><p>Здесь были катакомбы. Своды рухнули, ходов больше нет.</p>`, `<h4>${icon('node_ruins', 'big')} Ruins</h4><p>Catacombs were here. The vaults collapsed and the passages are gone.</p>`);
       }
@@ -527,6 +698,7 @@
             : `<div class="row dim">${G.L('Корабль у причала', 'The ship is at the pier')}</div>`;
           body += `<div class="hint">${G.L('Клик — открыть причал', 'Click to open the pier')}</div>`;
         }
+        if (b.t === 'guard') body += `<div class="row">${G.L(`Защищает жителей в радиусе ${def.guard} клеток`, `Protects settlers within ${def.guard} tiles`)}</div>`;
         if (b.t === 'tower') body += `<div class="row">${G.L('Помогает королю', 'Helps the king')}: +${def.autoclick} ${G.L('с разведки в секунду', 's of scouting per second')}</div>`;
         if (b.t === 'obelisk') body += `<div class="row">+${Math.round(g.obeliskBonus() * 100)}% ${G.L('престижа при отплытии', 'prestige when you sail')}</div>`;
         return head + body;
@@ -547,6 +719,7 @@
     },
     toggleUps() {
       if ($('#ups').classList.contains('show')) { this.closeUps(); return; }
+      if (this.tierOpen) this.closeTier();
       this.hideTip();
       $('#ups').classList.add('show');
       this.placeUps();
@@ -885,7 +1058,10 @@
           <p class="dim">Island #${s.prestige.islands + 1} · fog clicks: ${s.stats.clicks} · buildings: ${s.stats.built}</p>`)
           + `<div class="lang-row"><span>${G.L('Язык', 'Language')}</span>
             <button class="btn small lang ${G.lang === 'ru' ? 'sel' : ''}" data-lang="ru">Русский</button>
-            <button class="btn small lang ${G.lang === 'en' ? 'sel' : ''}" data-lang="en">English</button></div>`,
+            <button class="btn small lang ${G.lang === 'en' ? 'sel' : ''}" data-lang="en">English</button></div>
+          <div class="lang-row"><span>${G.L('Подсказки', 'Tips')}</span>
+            <button class="btn small tips-tg ${s.opts.tips !== false ? 'sel' : ''}" data-v="1">${G.L('Вкл', 'On')}</button>
+            <button class="btn small tips-tg ${s.opts.tips === false ? 'sel' : ''}" data-v="0">${G.L('Выкл', 'Off')}</button></div>`,
         buttons: [
           { label: G.L('Сохранить', 'Save'), primary: true, onClick: () => { G.Game.save(); this.toast(G.L('Игра сохранена', 'Game saved')); } },
           { label: G.L('Новая игра', 'New game'), onClick: () => this.confirmReset() },
@@ -895,6 +1071,13 @@
       for (const b of document.querySelectorAll('#modal .lang')) {
         b.onclick = () => { if (b.dataset.lang !== G.lang) G.setLang(b.dataset.lang); };
       }
+      for (const b of document.querySelectorAll('#modal .tips-tg')) {
+        b.onclick = () => {
+          s.opts.tips = b.dataset.v === '1';
+          for (const x of document.querySelectorAll('#modal .tips-tg')) x.classList.toggle('sel', x === b);
+          this.checkTips();
+        };
+      }
     },
     confirmReset() {
       this.modal({
@@ -902,7 +1085,7 @@
         sub: G.L('Это нельзя отменить', 'This cannot be undone'),
         html: G.L('<p>Весь прогресс, включая престиж и навыки, будет удалён.</p>', '<p>All progress, including prestige and skills, will be deleted.</p>'),
         buttons: [
-          { label: G.L('Удалить всё', 'Delete everything'), onClick: () => { G.Game.resetAll(); this.toast(G.L('Новая игра', 'New game')); } },
+          { label: G.L('Удалить всё', 'Delete everything'), onClick: () => { G.Game.resetAll(); this.showIntro(); } },
           { label: G.L('Отмена', 'Cancel'), primary: true },
         ],
       });
@@ -911,6 +1094,44 @@
     tick() {
       this.updateTop();
       this.updateToolbar();
+      const now = performance.now();
+      if (now - (this.tipCheckAt || 0) > 1000) { this.tipCheckAt = now; this.checkTips(); }
+    },
+
+    // ---------- обучающие подсказки
+    checkTips() {
+      const g = G.Game, s = g.s;
+      if (!s || s.phase !== 'play' || s.opts.tips === false || G.Prestige.mode) { this.showHint(null); return; }
+      for (const t of TIPS) if (!s.tips[t.id] && t.done(g)) s.tips[t.id] = true;
+      const tip = TIPS.find((t) => !s.tips[t.id] && t.when(g));
+      this.showHint(tip || null);
+    },
+    showHint(tip) {
+      const h = this.hintEl;
+      if (!h) return;
+      const id = tip ? tip.id : '';
+      if (h.dataset.id === id) return;
+      h.dataset.id = id;
+      if (!tip) { h.classList.remove('show'); return; }
+      h.innerHTML = `<div class="hint-card"><b>${G.L('Подсказка', 'Tip')}</b><p></p><button class="btn icon-only small hint-x" aria-label="${G.L('Скрыть', 'Hide')}">×</button></div>`;
+      h.querySelector('p').textContent = G.L(tip.ru, tip.en);
+      // на телефоне — прямо над панелью внизу, чтобы не закрывать карту у лагеря
+      if (window.innerWidth <= 760) h.style.bottom = Math.round(window.innerHeight - $('#toolbar').getBoundingClientRect().top + 6) + 'px';
+      else h.style.bottom = '';
+      h.classList.remove('show'); void h.offsetWidth; h.classList.add('show');
+    },
+
+    findIcon(k) { const t = G.R.nodeSprite(k); return t || 'node_' + G.Game.w.nodes[k].type; },
+
+    // вступление для нового игрока: кто вы и в чём цель — две фразы
+    showIntro() {
+      this.modal({
+        title: G.L('Туманный остров', 'Fog Island'),
+        html: G.L('<p>Вы — король-исследователь: ваш корабль пристал к острову, скрытому туманом.</p><p>Разведайте земли, постройте поселение и соберите запасы, чтобы отплыть к новым островам.</p>',
+          '<p>You are an explorer king: your ship has landed on an island hidden in fog.</p><p>Scout the land, build a settlement and gather supplies to sail on to new islands.</p>'),
+        buttons: [{ label: G.L('Начать', 'Start'), primary: true, onClick: () => { G.Game.s.intro = true; G.Game.save(); } }],
+      });
+      $('#modal').classList.add('intro');
     },
   });
 })();
