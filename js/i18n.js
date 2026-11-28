@@ -47,7 +47,7 @@
     HALL: ['Tent', 'Hut', "Elder's house", 'Town hall', 'Citadel'],
     BUILDINGS: {
       hall: ['Main building', 'Everything starts here. Upgrade it with the button at the bottom left. Roads lead from it to other buildings.'],
-      road: ['Road', 'Drag or click a start and an end, and the road follows the shortest path. Buildings without a road to the main building do not work; resources next to it are gathered faster.'],
+      road: ['Road', 'Drag or click a start and an end, and the road follows the shortest path. Without a road to the main building neither buildings nor settlers on resources work. With a road gathering is 25% faster, and settlers walk faster on it.'],
       house: ['House', 'Housing for new settlers. Its places count once a road leads to it.'],
       sawmill: ['Sawmill', 'Turns wood into planks. Place it next to a grove.'],
       mason: ['Mason', 'Carves stone into blocks. Place it next to a stone boulder.'],

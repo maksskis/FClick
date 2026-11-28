@@ -42,6 +42,8 @@
       ru: 'Поставьте жителя на ягодный куст — кликните по нему левой кнопкой.', en: 'Put a settler on a berry bush: left-click it.' },
     { id: 'tree', when: (g) => g.s.tips.berry && nodeOf(g, 'tree') && !worked(g, 'tree'), done: (g) => worked(g, 'tree'),
       ru: 'Дерево нужно для домов и разведки: поставьте жителя на рощу.', en: 'Wood is needed for houses and scouting: put a settler on a grove.' },
+    { id: 'noderoad', when: (g) => g.w.nodes.some((n, k) => g.nodeW[k] && !g.connected(n.i)), done: (g) => g.w.nodes.some((n, k) => g.nodeW[k] && g.connected(n.i)),
+      ru: 'Житель стоит, но ничего не добывает: проведите дорогу от главного здания к ресурсу (клавиша 2).', en: 'The settler gathers nothing: lead a road from the main building to the resource (key 2).' },
     { id: 'house', when: (g) => g.s.pop + g.s.queue.length >= g.cap && !g.countOf('house'), done: (g) => g.countOf('house') > 0,
       ru: 'Мест больше нет. Постройте дом (клавиша 3) — в нём поселятся новые жители.', en: 'No free places. Build a house (key 3) for new settlers.' },
     { id: 'road', when: offRoad, done: (g) => g.countOf('house') > 0 && !offRoad(g),
@@ -255,7 +257,7 @@
       if (G.lang === 'en') return `<h4>How to play</h4>
         <p>• The king scouts the fog by himself. Click the fog to help: each click saves seconds (up to ${G.BAL.clickRate} clicks per second).</p>
         <p>• The “hand” tool: clicking a resource places or removes a settler.</p>
-        <p>• Build houses and lead roads to them: buildings without a road do not work.</p>
+        <p>• Lead roads to resources and buildings: without a road neither a settler on a resource nor a building works. Settlers walk faster on roads.</p>
         <p>• Food is berries, fish, smoked fish and meals (1, 1, 3 and 5). Settlers eat it and come for it.</p>
         <p>• Upgrade the main building with the button at the bottom left: it unlocks new buildings.</p>
         <p>• Catacombs: send a settler inside. They bring loot or die. The danger is different every time.</p>
@@ -267,7 +269,7 @@
       return `<h4>Как играть</h4>
         <p>• Король сам разведывает туман. Кликайте по туману, чтобы помочь: клик сокращает время (не чаще ${G.BAL.clickRate} раз в секунду).</p>
         <p>• Инструмент «рука»: клик по ресурсу ставит или снимает жителя.</p>
-        <p>• Стройте дома и ведите к ним дороги — без дороги постройки не работают.</p>
+        <p>• Ведите дороги к ресурсам и постройкам — без дороги не работает ни житель на ресурсе, ни постройка. По дорогам жители ходят быстрее.</p>
         <p>• Еда — это ягоды, рыба, копчёная рыба и обеды (сытность 1, 1, 3 и 5). Жители её едят, за еду их и зовут.</p>
         <p>• Улучшайте главное здание кнопкой слева внизу: оно открывает новые постройки.</p>
         <p>• Катакомбы: отправьте жителя внутрь — он принесёт добычу или погибнет. Опасность каждый раз своя.</p>
@@ -665,10 +667,10 @@
         const on = g.nodeW[k];
         const conn = g.connected(i);
         return head + `<h4>${icon('node_' + n.type, 'big')} ${def.name}</h4>
-          <div class="row">${G.L('Добыча', 'Gathering')}: ${resIcon(def.res)} <b>${(on ? g.nodeRate(k) : def.rate * g.prodMult(def.res) * (conn ? 1 + g.roadBonus() : 1)).toFixed(2)}${G.L('/с', '/s')}</b></div>
+          <div class="row">${G.L('Добыча', 'Gathering')}: ${resIcon(def.res)} <b>${(on ? g.nodeRate(k) : conn ? def.rate * g.prodMult(def.res) * (1 + g.roadBonus()) : 0).toFixed(2)}${G.L('/с', '/s')}</b></div>
           <div class="row">${G.L('Житель', 'Settler')}: <b>${on ? G.L('работает', 'working') : G.L('нет', 'none')}</b></div>
           ${(() => { const owner = g.claimedBy(k); const bt = Object.keys(G.BUILDINGS).find((t) => (G.BUILDINGS[t].near || []).includes(n.type)); if (!bt) return ''; return owner >= 0 ? `<div class="row">${G.L('Мастерская', 'Workshop')}: <b>${G.BUILDINGS[g.bldAt.get(owner).t].name.toLowerCase()}</b></div>` : `<div class="row dim">${G.L('Можно поставить', 'Can be built')}: ${G.BUILDINGS[bt].name.toLowerCase()}</div>`; })()}
-          <div class="row ${conn ? '' : 'dim'}">${conn ? G.L(`Дорога: <b>+${Math.round(g.roadBonus() * 100)}%</b> к добыче`, `Road: <b>+${Math.round(g.roadBonus() * 100)}%</b> to gathering`) : G.L(`Без дороги. Проведите её от главного здания: +${Math.round(g.roadBonus() * 100)}% к добыче`, `No road. Lead one from the main building: +${Math.round(g.roadBonus() * 100)}% to gathering`)}</div>
+          <div class="row ${conn ? '' : 'dim'}">${conn ? G.L(`Дорога: <b>+${Math.round(g.roadBonus() * 100)}%</b> к добыче`, `Road: <b>+${Math.round(g.roadBonus() * 100)}%</b> to gathering`) : `<span class="bad">${G.L('Нет дороги — без неё житель ничего не добудет. Проведите дорогу от главного здания.', 'No road: without it the settler gathers nothing. Lead a road from the main building.')}</span>`}</div>
           <div class="hint">${on ? G.L('Клик — снять жителя', 'Click to remove the settler') : g.idle > 0 ? G.L('Клик — поставить жителя', 'Click to place a settler') : G.L('Нет свободных жителей', 'No free settlers')}</div>`;
       }
       if (b) {

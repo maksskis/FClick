@@ -12,7 +12,8 @@
     sh: hex('#11213b'), sh2: hex('#162a4a'), sh3: hex('#1d3659'), foam: hex('#5d7a99'),
     road: hex('#4a4945'), road2: hex('#3a3936'), road3: hex('#5a5955'),
     // горы: светлый склон, тёмный склон, снег
-    rock: hex('#3b3a37'), rockL: hex('#6e6c67'), rockD: hex('#2a2927'), snow: hex('#d6d4ce'),
+    rock: hex('#3b3a37'), rockL: hex('#58564f'), rockD: hex('#2a2927'), snow: hex('#d6d4ce'), snow2: hex('#a9a7a1'),
+    cliff: hex('#1f1e1c'), rim: hex('#141412'), rockTop: hex('#6e6c67'),
   };
   // туман: обычный и «изучаемый» (соседний)
   const FOG = [hex('#030303'), hex('#060606'), hex('#0a0a0a')];
@@ -77,12 +78,30 @@
       const img = ctx.createImageData(W * TS, H * TS);
       const d = img.data, PW = W * TS;
       const isLand = (x, y) => x >= 0 && y >= 0 && x < W && y < H && w.land[y * W + x];
+      // горы — сплошной массив: глубина клетки внутри гряды (для снега) и края (для обводки и обрыва)
+      const isM = (x, y) => x >= 0 && y >= 0 && x < W && y < H && !!(w.mount && w.mount[y * W + x]);
+      const depth = new Int16Array(W * H);
+      if (w.mount) {
+        const q = [];
+        for (let i = 0; i < W * H; i++) {
+          if (!w.mount[i]) continue;
+          const x = i % W, y = (i / W) | 0;
+          if (!isM(x - 1, y) || !isM(x + 1, y) || !isM(x, y - 1) || !isM(x, y + 1)) { depth[i] = 1; q.push(i); }
+        }
+        for (let k = 0; k < q.length; k++) {
+          const c = q[k], x = c % W, y = (c / W) | 0;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const j = (y + dy) * W + x + dx;
+            if (isM(x + dx, y + dy) && !depth[j]) { depth[j] = depth[c] + 1; q.push(j); }
+          }
+        }
+      }
       for (let y = 0; y < H; y++) {
         for (let x = 0; x < W; x++) {
           const land = w.land[y * W + x];
           const mnt = w.mount && w.mount[y * W + x];
-          // вершина горы: у каждой клетки своя, с небольшим сдвигом
-          const ax = 6 + Math.floor(G.hash(x, y, seed + 23) * 5), ay = 1 + Math.floor(G.hash(x, y, seed + 24) * 3);
+          const ml = isM(x - 1, y), mr = isM(x + 1, y), mu = isM(x, y - 1), md = isM(x, y + 1);
+          const dep = depth[y * W + x];
           // цветочек: редкая бесцветная точка с лепестками
           const fl = land && G.hash(x, y, seed + 17) < 0.07;
           const fx = 3 + Math.floor(G.hash(x, y, seed + 18) * 10), fy = 3 + Math.floor(G.hash(x, y, seed + 19) * 10);
@@ -93,12 +112,15 @@
               const n = G.hash(gx, gy, seed);
               let c;
               if (land && mnt) {
-                // непроходимая гора: пик со снежной шапкой, склоны светлый и тёмный
-                const half = (py - ay) * 0.62;
-                if (py >= ay && Math.abs(px - ax) <= half) {
-                  c = py - ay < 3 ? C.snow : px <= ax ? C.rockL : C.rockD;
-                  if (Math.abs(px - ax) > half - 1) c = C.rock;
-                } else c = n < 0.5 ? C.rock : C.rockD;
+                // непроходимая гряда одним массивом: грани из шума, снег в глубине,
+                // светлая кромка сверху, тёмный обрыв снизу, общая обводка по краю
+                const f = G.noise2(gx / 5, gy / 5, seed + 71) + (G.noise2(gx / 2.5, gy / 2.5, seed + 72) - 0.5) * 0.35;
+                c = f > 0.58 ? C.rockL : f < 0.36 ? C.rockD : C.rock;
+                if (dep >= 3 || (dep === 2 && f > 0.52)) c = f > 0.45 ? C.snow : C.snow2;
+                if (!mu && py < 3) c = py === 0 ? C.rim : C.rockTop;
+                if (!md && py > 11) c = py === 15 ? C.rim : C.cliff;
+                if ((!ml && px === 0) || (!mr && px === 15)) c = C.rim;
+                else if ((!ml && px === 1) || (!mr && px === 14)) c = C.cliff;
               } else if (land) {
                 c = G.noise2(gx / 9, gy / 9, seed + 11) > 0.6 ? C.land2 : C.land;
                 if (n > 0.992) c = C.dot;
@@ -422,10 +444,15 @@
     drawWorkFx(ctx, dt) {
       const g = G.Game, w = g.w;
       const face = (x, y) => ctx.drawImage(G.SPR.mk_face, x + 10, y - 2);
-      // точки с жителем
+      // точки с жителем; без дороги — тусклые и с красным крестиком: добычи нет
       for (let k = 0; k < g.nodeW.length; k++) {
         if (!g.nodeW[k]) continue;
         const n = w.nodes[k];
+        if (!g.connected(n.i)) {
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
+          ctx.fillRect(n.x * TS, n.y * TS, TS, TS);
+          ctx.drawImage(G.SPR.mk_noroad, n.x * TS - 1, n.y * TS - 2);
+        }
         face(n.x * TS, n.y * TS);
       }
       // король обыскивает заброшенный лагерь

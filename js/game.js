@@ -412,9 +412,11 @@
       return false;
     },
 
+    // без дороги к главному зданию житель на ресурсе ничего не добывает; с дорогой — ещё и бонус дорог
     nodeRate(k) {
       const n = this.w.nodes[k], def = G.NODES[n.type];
-      return def.rate * this.prodMult(def.res) * (this.connected(n.i) ? 1 + this.roadBonus() : 1) * this.fedMult();
+      if (!this.connected(n.i)) return 0;
+      return def.rate * this.prodMult(def.res) * (1 + this.roadBonus()) * this.fedMult();
     },
 
     bldSpeed(i) {
@@ -1503,7 +1505,7 @@
         if (best >= 0) {
           p.x = (best % w.W) * T + 8; p.y = ((best / w.W) | 0) * T + 7;
           const h = this.homePos();
-          p.tx = h.x + (Math.random() * 8 - 4); p.ty = h.y;
+          this.goTo(p, h.x + (Math.random() * 8 - 4), h.y);
           p.arriving = true; p.wait = 1;
         }
       }
@@ -1519,7 +1521,8 @@
         if (d < bd) { bd = d; best = p; }
       }
       if (!best) { best = this.makePerson(null); this.people.push(best); }
-      best.job = job; best.tx = jp.x; best.ty = jp.y; best.wait = 0;
+      best.job = job; best.wait = 0;
+      this.goTo(best, jp.x, jp.y);
     },
 
     findPerson(job) {
@@ -1544,11 +1547,19 @@
 
     wanderTarget() {
       const w = this.w, T = G.TILE;
-      // бродят вокруг ратуши и домов
+      // бродят вокруг ратуши и домов, а чаще всего — гуляют по дорогам
       const homes = [w.hall];
       for (const [i, b] of this.bldAt) if (b.t === 'house' || b.t === 'manor') homes.push(i);
       const h = homes[Math.floor(Math.random() * homes.length)];
       const hx = h % w.W, hy = (h / w.W) | 0;
+      if (Math.random() < 0.65) {
+        for (let t = 0; t < 10; t++) {
+          const x = hx + Math.floor(Math.random() * 15) - 7, y = hy + Math.floor(Math.random() * 11) - 5;
+          if (x < 0 || y < 0 || x >= w.W || y >= w.H) continue;
+          const i = y * w.W + x;
+          if (this.roads[i] && !this.isBridge(i)) return { x: x * T + 4 + Math.random() * 8, y: y * T + 6 + Math.random() * 4 };
+        }
+      }
       for (let t = 0; t < 8; t++) {
         const x = hx + Math.floor(Math.random() * 7) - 3, y = hy + Math.floor(Math.random() * 5) - 2;
         if (x < 0 || y < 0 || x >= w.W || y >= w.H) continue;
@@ -1566,34 +1577,62 @@
       const T = G.TILE, w = this.w, k = this.king;
       return Math.floor((k.y + 6) / T) * w.W + Math.floor(k.x / T);
     },
-    kingPath(from, to, endX, endY) {
-      const w = this.w, W = w.W, T = G.TILE;
-      // король обходит горы, а реки и пруды переходит вброд
-      const ok = (i) => (this.walkable(i) || w.inland[i]) && this.isRevealedTile(i);
-      const prev = new Int32Array(w.W * w.H).fill(-2);
-      const q = [from];
-      prev[from] = -1;
-      for (let k = 0; k < q.length; k++) {
-        const c = q[k];
-        if (c === to) break;
-        const x = c % W, y = (c / W) | 0;
+    // путь по клеткам (A*): по дороге шаг дешевле, чем по траве, — люди и король сами выбирают дороги.
+    // Горы непроходимы, реки и пруды переходят вброд (дорого), постройки обходят
+    tilePath(a, b, revealedOnly) {
+      const w = this.w, W = w.W, H = w.H, N = W * H;
+      if (a === b) return [b];
+      if (a < 0 || b < 0 || a >= N || b >= N) return null;
+      const cost = (i) => {
+        if (i !== b && i !== a) {
+          if (revealedOnly && !this.isRevealedTile(i)) return 0;
+          if (this.hallSet.has(i) || this.big.has(i)) return 0;
+        }
+        if (this.roads[i]) return 1;
+        if (w.mount[i]) return 0;
+        if (w.land[i]) return this.bldAt.has(i) ? 4 : w.nodeAt[i] >= 0 ? 3.5 : 2.6;
+        if (w.inland[i]) return 6;
+        return i === a || i === b ? 6 : 0;
+      };
+      const bx = b % W, by = (b / W) | 0;
+      const g = new Float32Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
+      const heap = new G.Heap();
+      g[a] = 0; heap.push(0, a);
+      let n = 0, found = false;
+      while (heap.size && n++ < 5000) {
+        const c = heap.pop(), f = heap.lastKey;
+        if (c === b) { found = true; break; }
+        const cx = c % W, cy = (c / W) | 0;
+        if (f > g[c] + Math.abs(cx - bx) + Math.abs(cy - by) + 1e-6) continue;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const nx = x + dx, ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= W || ny >= w.H) continue;
-          const j = ny * W + nx;
-          if (prev[j] !== -2 || !ok(j)) continue;
-          prev[j] = c;
-          q.push(j);
+          const x = cx + dx, y = cy + dy;
+          if (x < 0 || y < 0 || x >= W || y >= H) continue;
+          const j = y * W + x, s = cost(j);
+          if (!s) continue;
+          const ng = g[c] + s;
+          if (ng < g[j]) { g[j] = ng; prev[j] = c; heap.push(ng + Math.abs(x - bx) + Math.abs(y - by), j); }
         }
       }
+      if (!found) return null;
+      const out = [];
+      for (let c = b; c !== -1; c = prev[c]) { out.push(c); if (c === a) break; }
+      return out.reverse();
+    },
+    kingPath(from, to, endX, endY) {
+      const W = this.w.W, T = G.TILE;
+      const tiles = this.tilePath(from, to, true);
       const pts = [];
-      if (prev[to] !== -2) {
-        for (let c = to; c !== -1 && c !== from; c = prev[c]) pts.push({ x: (c % W) * T + 8, y: ((c / W) | 0) * T + 6 });
-        pts.reverse();
-      }
-      if (pts.length) pts.pop();
+      if (tiles) for (const c of tiles.slice(1, -1)) pts.push({ x: (c % W) * T + 8, y: ((c / W) | 0) * T + 6 });
       pts.push({ x: endX, y: endY });
       return pts;
+    },
+    // житель идёт к точке по дорогам (если они есть по пути)
+    goTo(p, x, y) {
+      const W = this.w.W, T = G.TILE;
+      p.tx = x; p.ty = y;
+      const a = Math.floor(p.y / T) * W + Math.floor(p.x / T), b = Math.floor(y / T) * W + Math.floor(x / T);
+      const tiles = Math.abs(p.x - x) + Math.abs(p.y - y) > T ? this.tilePath(a, b, false) : null;
+      p.path = tiles ? tiles.slice(1, -1).map((c) => ({ x: (c % W) * T + 4 + Math.random() * 8, y: ((c / W) | 0) * T + 6 + Math.random() * 4 })) : [];
     },
     kingScout(rid, cx, cy) {
       const w = this.w, W = w.W, k = this.king, T = G.TILE;
@@ -1696,15 +1735,23 @@
     updatePeople(dt) {
       this.updateKing(dt);
       this.updateBeasts(dt);
+      const W = this.w.W, T = G.TILE;
       for (const p of this.people) {
         p.t += dt;
-        const dx = p.tx - p.x, dy = p.ty - p.y;
+        // по дороге идут быстрее
+        const wp = p.path && p.path.length ? p.path[0] : null;
+        const tx = wp ? wp.x : p.tx, ty = wp ? wp.y : p.ty;
+        const dx = tx - p.x, dy = ty - p.y;
         const d = Math.sqrt(dx * dx + dy * dy);
-        const speed = p.job ? 26 : p.arriving ? 18 : 9;
+        const onRoad = this.roads[Math.floor(p.y / T) * W + Math.floor(p.x / T)];
+        const speed = (p.job ? 26 : p.arriving ? 18 : 9) * (onRoad ? 1.7 : 1);
         if (d > 0.5) {
           const st = Math.min(d, speed * dt);
           p.x += (dx / d) * st; p.y += (dy / d) * st;
           if (Math.abs(dx) > 0.3) p.flip = dx < 0;
+          p.moving = true;
+        } else if (wp) {
+          p.path.shift();
           p.moving = true;
         } else {
           p.moving = false;
@@ -1717,7 +1764,7 @@
             p.wait -= dt;
             if (p.wait <= 0) {
               const t = this.wanderTarget();
-              p.tx = t.x; p.ty = t.y; p.wait = 1.5 + Math.random() * 4;
+              this.goTo(p, t.x, t.y); p.wait = 1.5 + Math.random() * 4;
             }
           }
         }
