@@ -112,15 +112,12 @@
               const n = G.hash(gx, gy, seed);
               let c;
               if (land && mnt) {
-                // непроходимая гряда одним массивом: грани из шума, снег в глубине,
-                // светлая кромка сверху, тёмный обрыв снизу, общая обводка по краю
-                const f = G.noise2(gx / 5, gy / 5, seed + 71) + (G.noise2(gx / 2.5, gy / 2.5, seed + 72) - 0.5) * 0.35;
-                c = f > 0.58 ? C.rockL : f < 0.36 ? C.rockD : C.rock;
-                if (dep >= 3 || (dep === 2 && f > 0.52)) c = f > 0.45 ? C.snow : C.snow2;
-                if (!mu && py < 3) c = py === 0 ? C.rim : C.rockTop;
-                if (!md && py > 11) c = py === 15 ? C.rim : C.cliff;
+                // основание гряды: тёмный камень одним массивом, обводка по бокам и обрыв снизу.
+                // Поверх рисуются острые пики (ниже), сверху их силуэт выступает над краем
+                const f = G.noise2(gx / 4, gy / 4, seed + 71);
+                c = f > 0.55 ? C.rock : C.rockD;
+                if (!md && py > 12) c = py === 15 ? C.rim : C.cliff;
                 if ((!ml && px === 0) || (!mr && px === 15)) c = C.rim;
-                else if ((!ml && px === 1) || (!mr && px === 14)) c = C.cliff;
               } else if (land) {
                 c = G.noise2(gx / 9, gy / 9, seed + 11) > 0.6 ? C.land2 : C.land;
                 if (n > 0.992) c = C.dot;
@@ -153,11 +150,58 @@
           }
         }
       }
+      if (w.mount) this.drawPeaks(d, PW, W, H, seed, depth, isM);
       ctx.putImageData(img, 0, 0);
       // ресурсные точки и находки — единственное цветное на карте
       for (let k = 0; k < w.nodes.length; k++) {
         const spr = this.nodeSprite(k);
         if (spr) ctx.drawImage(G.SPR[spr], w.nodes[k].x * TS, w.nodes[k].y * TS);
+      }
+    },
+    // острые пики поверх основания гряды: 1–2 на клетку, в глубине выше, дальние рисуются первыми.
+    // Пиксель рисуется только над горой (и чуть выше её верхнего края) — на соседнюю землю пики не лезут
+    drawPeaks(d, PW, W, H, seed, depth, isM) {
+      const peaks = [];
+      for (let i = 0; i < W * H; i++) {
+        if (!isM(i % W, (i / W) | 0)) continue;
+        const x = i % W, y = (i / W) | 0, dep = depth[i];
+        const n = G.hash(x, y, seed + 81) < 0.4 ? 2 : 1;
+        for (let k = 0; k < n; k++) {
+          const hx = G.hash(x * 3 + k, y, seed + 82), hy = G.hash(x, y * 3 + k, seed + 83), hh = G.hash(x + k * 7, y, seed + 84);
+          const cx = x * TS + 2 + Math.round(hx * 12), by = y * TS + 11 + Math.round(hy * 4);
+          // у края гряды пик ниже и уже — целиком помещается на горе, без обрезанных боков
+          let l = x, r = x;
+          while (isM(l - 1, y)) l--;
+          while (isM(r + 1, y)) r++;
+          const room = Math.min(cx - l * TS, (r + 1) * TS - 1 - cx);
+          const h = Math.min(Math.round(8 + Math.min(dep, 4) * 4 + hh * 7), Math.floor(room / 0.6));
+          if (h >= 4) peaks.push({ cx, by, h });
+        }
+      }
+      peaks.sort((a, b) => a.by - b.by || a.cx - b.cx);
+      const put = (px, py, c) => {
+        if (px < 0 || py < 0 || px >= PW || py >= H * TS) return;
+        const tx = (px / TS) | 0, ty = (py / TS) | 0;
+        // над горой — можно; на клетке выше горы — только нижние 7 пикселей (силуэт гребня)
+        if (!isM(tx, ty) && !(isM(tx, ty + 1) && py % TS >= 9)) return;
+        const o = (py * PW + px) * 4;
+        d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2];
+      };
+      for (const p of peaks) {
+        const snowRows = Math.max(2, Math.round(p.h * 0.3));
+        for (let r = 0; r <= p.h; r++) {
+          const y = p.by - p.h + r, half = Math.round(r * 0.6);
+          // рваный край снега
+          const snowEdge = snowRows + (G.hash(p.cx, r, seed + 85) < 0.5 ? 0 : 1);
+          for (let xx = -half; xx <= half; xx++) {
+            let c;
+            if (Math.abs(xx) === half) c = C.rim;
+            else if (r < snowEdge) c = xx < 0 ? C.snow : C.snow2;
+            else if (xx === 0) c = C.rock;
+            else c = xx < 0 ? C.rockL : C.rockD;
+            put(p.cx + xx, y, c);
+          }
+        }
       }
     },
     nodeSprite(k) {
