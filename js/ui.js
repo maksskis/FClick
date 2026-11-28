@@ -310,6 +310,7 @@
       this.bindTip(ups, () => G.L('<h4>Улучшения города</h4><p>Баффы для поселения: добыча, мастерские, дороги, еда, рынок, катакомбы. Действуют до конца острова.</p>', '<h4>Town upgrades</h4><p>Buffs for the settlement: gathering, workshops, roads, food, market, catacombs. They last until you leave the island.</p>')
         + (G.Game.upsAffordable() ? `<div class="row">${G.L('Можно купить сейчас', 'Affordable now')}: <b>${G.Game.upsAffordable()}</b></div>` : ''));
       $('#ups').addEventListener('click', (e) => this.onUpsClick(e));
+      $('#ups').addEventListener('pointerdown', (e) => { this.lastPointer = e.pointerType; });
       document.addEventListener('pointerdown', (e) => {
         if (!$('#ups').classList.contains('show')) return;
         if (e.target.closest('#ups') || e.target.closest('#btn-ups')) return;
@@ -425,7 +426,7 @@
       const na = g.upsAffordable();
       const badge = $('#btn-ups .badge');
       if (badge.textContent !== (na ? String(na) : '')) badge.textContent = na ? String(na) : '';
-      if ($('#ups').classList.contains('show')) this.renderUps(true);
+      if ($('#ups').classList.contains('show')) this.renderUps();
       const pc = g.pickCost();
       $('#btn-pick .c').innerHTML = `${resIcon('gold')}${G.fmtShort(pc)}`;
       const pq = G.L(`клик: −${g.clickPower()} с`, `click: −${g.clickPower()} s`);
@@ -537,20 +538,22 @@
 
 
     // ---------- улучшения города: окно открывается вверх над кнопкой
-    // эффект улучшения в едином формате: «+20%», «−10%»
+    // эффект улучшения в едином формате: «+20%», «−10%», у подзорной трубы — «+1.5 с/с»
     upEffect(id, lvl) {
-      const v = G.UPGRADES[id].pct * lvl;
+      const d = G.UPGRADES[id];
+      if (d.step) return '+' + Math.round(d.step * lvl * 10) / 10 + G.L(' с/с', ' s/s');
+      const v = d.pct * lvl;
       return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '%';
     },
     toggleUps() {
       if ($('#ups').classList.contains('show')) { this.closeUps(); return; }
       this.hideTip();
       $('#ups').classList.add('show');
-      this.renderUps();
       this.placeUps();
+      this.renderUps();
       G.Audio.tick();
     },
-    closeUps() { $('#ups').classList.remove('show'); },
+    closeUps() { $('#ups').classList.remove('show'); this.hideTip(); },
     placeUps() {
       const btn = $('#btn-ups').getBoundingClientRect(), box = $('#ups');
       const w = Math.min(420, window.innerWidth - 20);
@@ -558,30 +561,73 @@
       box.style.left = Math.max(10, Math.min(window.innerWidth - w - 10, btn.right - w)) + 'px';
       box.style.bottom = (window.innerHeight - btn.top + 12) + 'px';
       box.style.maxHeight = Math.max(200, btn.top - 80) + 'px';
+      if (this.upNodes) this.layoutUps();
     },
-    renderUps(soft) {
-      const g = G.Game, box = $('#ups');
-      const rows = Object.keys(G.UPGRADES).map((id) => {
-        const d = G.UPGRADES[id], lvl = g.up(id), max = lvl >= d.max;
-        const cost = max ? null : g.upCost(id), ok = !max && g.canAfford(cost);
-        // каждая карточка — четыре строки друг за другом, одинаковой высоты
-        return `<div class="up-row ${max ? 'max' : ''}">
-          <img class="up-ic" src="${G.ICON_URL[d.icon]}" alt="">
-          <div class="up-main">
-            <div class="up-name"><span class="up-title">${d.name}</span><span class="up-lvl">${lvl}/${d.max}</span></div>
-            <div class="up-line">${this.upEffect(id, 1)} ${d.desc}</div>
-            <div class="up-line dim">${G.L('Сейчас', 'Now')}: ${lvl ? this.upEffect(id, lvl) : G.L('нет', 'none')}</div>
-            <div class="up-cost">${max ? `<span class="dim">${G.L('Улучшено до предела', 'Fully upgraded')}</span>` : this.costHtml(cost, true)}</div>
-          </div>
-          ${max ? `<span class="up-buy up-max">${G.L('Макс.', 'Max')}</span>` : `<button class="btn small up-buy ${ok ? 'primary' : ''}" data-id="${id}" ${ok ? '' : 'disabled'}>${G.L('Улучшить', 'Upgrade')}</button>`}
-        </div>`;
-      }).join('');
-      const html = `<div class="up-head"><div><b>${G.L('Улучшения города', 'Town upgrades')}</b><div class="dim">${G.L('Действуют до конца острова', 'They last until you leave the island')}</div></div><button class="btn icon-only small up-x" aria-label="${G.L('Закрыть', 'Close')}">×</button></div>${rows}`;
-      if (soft && box.dataset.html === html) return;
-      box.dataset.html = html;
-      const scroll = box.scrollTop;
-      box.innerHTML = html;
-      box.scrollTop = scroll;
+    // паутина улучшений: строится один раз, дальше меняются только классы и цифры (без мигания)
+    noHover() { return !!(window.matchMedia && window.matchMedia('(hover: none)').matches); },
+    buildUps() {
+      const box = $('#ups');
+      box.innerHTML = `<div class="up-head"><div><b>${G.L('Улучшения города', 'Town upgrades')}</b><div class="dim">${this.noHover() ? G.L('Нажмите на значок — описание, ещё раз — улучшить', 'Tap an icon for details, tap again to upgrade') : G.L('Наведите на значок — описание, клик — улучшить', 'Hover an icon for details, click to upgrade')}</div></div><button class="btn icon-only small up-x" aria-label="${G.L('Закрыть', 'Close')}">×</button></div>
+        <div class="uw"><svg class="uw-lines"></svg></div>`;
+      const wrap = box.querySelector('.uw');
+      this.upNodes = {};
+      for (const id in G.UPGRADES) {
+        const d = G.UPGRADES[id];
+        const b = el('button', 'uw-node');
+        b.dataset.id = id;
+        b.innerHTML = `<img src="${G.ICON_URL[d.icon]}" alt=""><span class="lvl"></span>`;
+        this.bindTip(b, () => this.upTip(id));
+        wrap.appendChild(b);
+        this.upNodes[id] = b;
+      }
+    },
+    layoutUps() {
+      const box = $('#ups'), wrap = box.querySelector('.uw');
+      const W = wrap.clientWidth || 380;
+      let rows = 0, cols = 0;
+      for (const id in G.UPGRADES) { const [x, y] = G.UPGRADES[id].pos; rows = Math.max(rows, y); cols = Math.max(cols, Math.abs(x)); }
+      const colW = Math.min(70, (W - 52) / (2 * cols)), rowH = 74, top = 30;
+      wrap.style.height = Math.round(top + rows * rowH + 46) + 'px';
+      this.upPos = {};
+      for (const id in G.UPGRADES) {
+        const [x, y] = G.UPGRADES[id].pos;
+        const px = W / 2 + x * colW, py = top + y * rowH;
+        this.upPos[id] = [px, py];
+        this.upNodes[id].style.left = px + 'px';
+        this.upNodes[id].style.top = py + 'px';
+      }
+      wrap.querySelector('svg').setAttribute('viewBox', `0 0 ${W} ${wrap.clientHeight}`);
+      this.upKey = '';
+    },
+    renderUps() {
+      const g = G.Game;
+      if (!this.upNodes) { this.buildUps(); this.layoutUps(); }
+      let key = '', lines = '';
+      for (const id in G.UPGRADES) {
+        const d = G.UPGRADES[id], lvl = g.up(id), b = this.upNodes[id];
+        const locked = g.upLocked(id), max = lvl >= d.max;
+        const ok = !locked && !max && g.canAfford(g.upCost(id));
+        const cls = 'uw-node' + (locked ? ' locked' : max ? ' max' : ok ? ' afford' : ' available') + (lvl > 0 ? ' owned' : '');
+        if (b.className !== cls) b.className = cls;
+        const lt = `${lvl}/${d.max}`;
+        const le = b.querySelector('.lvl');
+        if (le.textContent !== lt) le.textContent = lt;
+        key += cls + lt;
+        if (d.parent && this.upPos) {
+          const [x1, y1] = this.upPos[d.parent], [x2, y2] = this.upPos[id];
+          lines += `<line class="${lvl > 0 ? 'on' : locked ? 'off' : 'half'}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+        }
+      }
+      if (key !== this.upKey) { this.upKey = key; $('#ups .uw-lines').innerHTML = lines; }
+    },
+    upTip(id) {
+      const g = G.Game, d = G.UPGRADES[id], lvl = g.up(id), max = lvl >= d.max;
+      let html = `<h4>${icon(d.icon)} ${d.name}</h4><p>${this.upEffect(id, 1)} ${d.desc} ${G.L('за уровень', 'per level')}</p>${d.note ? `<div class="row dim">${d.note}</div>` : ''}
+        <div class="row">${G.L('Уровень', 'Level')}: <b>${lvl} / ${d.max}</b>${lvl ? ` · ${G.L('сейчас', 'now')} <b>${this.upEffect(id, lvl)}</b>` : ''}</div>`;
+      if (g.upLocked(id)) html += `<div class="row bad">${G.L('Сначала улучшите', 'Upgrade first')}: ${G.UPGRADES[d.parent].name}</div>`;
+      else if (max) html += `<div class="row dim">${G.L('Улучшено до предела', 'Fully upgraded')}</div>`;
+      else html += `<div class="row">${G.L('Стоимость', 'Cost')}: ${this.costHtml(g.upCost(id), true)}</div><div class="hint">${this.lastPointer === 'touch' ? G.L('Нажмите ещё раз — улучшить', 'Tap again to upgrade') : G.L('Клик — улучшить', 'Click to upgrade')}</div>`;
+      return html;
     },
     onUpsClick(e) {
       const t = e.target.closest('button');
@@ -589,10 +635,24 @@
       if (t.classList.contains('up-x')) { this.closeUps(); return; }
       const id = t.dataset.id;
       if (!id) return;
+      // на телефоне наведения нет: первый тап — описание, второй по тому же значку — покупка
+      if (this.lastPointer === 'touch' && this.upSel !== id) {
+        this.upSel = id;
+        const q = t.getBoundingClientRect();
+        this.showTip(() => this.upTip(id), q.left, q.top - 8, 4000);
+        G.Audio.tick();
+        return;
+      }
+      this.upSel = null;
       const r = G.Game.buyUp(id);
-      if (r.ok) { G.Audio.coin(); this.toast(`${G.UPGRADES[id].name}: ${G.L('уровень', 'level')} ${G.Game.up(id)} · ${this.upEffect(id, G.Game.up(id))} ${G.UPGRADES[id].desc}`); }
-      else { G.Audio.error(); this.toast(r.reason, 'bad'); }
+      if (r.ok) {
+        G.Audio.coin();
+        const n = this.upNodes[id];
+        n.classList.remove('bump'); void n.offsetWidth; n.classList.add('bump');
+        this.toast(`${G.UPGRADES[id].name}: ${G.L('уровень', 'level')} ${G.Game.up(id)} · ${this.upEffect(id, G.Game.up(id))} ${G.UPGRADES[id].desc}`);
+      } else { G.Audio.error(); this.toast(r.reason, 'bad'); }
       this.renderUps();
+      this.refreshTip();
     },
 
     // ---------- рынок: бартер и авто-обмен

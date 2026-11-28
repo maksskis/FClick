@@ -58,6 +58,7 @@
       obelisk: ['Obelisk', 'A memorial of the colony: +30% prestige points when you sail. One per island, takes 2×2 tiles. Needs a road.'],
     },
     UPGRADES: {
+      spyglass: ['Spyglass', "to the king's scouting", "The king explores the fog faster on his own, even when you don't click."],
       axes: ['Sharp axes', 'to wood gathering'],
       picks: ['Steel picks', 'to stone gathering'],
       sieve: ['Gold pans', 'to gold gathering'],
@@ -128,7 +129,7 @@
     for (const k in EN.NODES) if (G.NODES[k]) { G.NODES[k].name = EN.NODES[k][0]; G.NODES[k].gen = EN.NODES[k][1]; G.NODES[k].desc = EN.NODES[k][2]; }
     G.HALL.forEach((h, i) => { h.name = EN.HALL[i]; });
     for (const k in EN.BUILDINGS) if (G.BUILDINGS[k]) { G.BUILDINGS[k].name = EN.BUILDINGS[k][0]; G.BUILDINGS[k].desc = EN.BUILDINGS[k][1]; }
-    for (const k in EN.UPGRADES) if (G.UPGRADES[k]) { G.UPGRADES[k].name = EN.UPGRADES[k][0]; G.UPGRADES[k].desc = EN.UPGRADES[k][1]; }
+    for (const k in EN.UPGRADES) if (G.UPGRADES[k]) { const u = G.UPGRADES[k]; u.name = EN.UPGRADES[k][0]; u.desc = EN.UPGRADES[k][1]; if (EN.UPGRADES[k][2]) u.note = EN.UPGRADES[k][2]; }
     for (const k in EN.SKILLS) if (G.SKILLS[k]) { G.SKILLS[k].name = EN.SKILLS[k][0]; G.SKILLS[k].desc = EN.SKILLS[k][1]; }
     for (const t of G.ISLANDS) if (EN.ISLANDS[t.id]) t.name = EN.ISLANDS[t.id];
   };

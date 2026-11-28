@@ -134,20 +134,29 @@ body[data-tool="hand"] #world { cursor: pointer; }
 .up-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; font-size: var(--fs-title); }
 .up-head b { font-weight: 700; }
 .up-head .dim { font-size: var(--fs-small); font-weight: 400; margin-top: 2px; }
-.up-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) 104px; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px dashed var(--line); }
-.up-row.max .up-ic, .up-row.max .up-main { opacity: .6; }
-.up-ic { width: 32px; height: 32px; image-rendering: pixelated; }
-.up-main { min-width: 0; display: flex; flex-direction: column; }
-.up-name, .up-line, .up-cost { height: 19px; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-body); }
-.up-name { display: flex; align-items: baseline; gap: 8px; font-weight: 700; }
-.up-title { overflow: hidden; text-overflow: ellipsis; }
-.up-lvl { flex: 0 0 auto; font-weight: 500; color: var(--dim); }
-.up-line { color: var(--text2); }
-.up-line.dim { color: var(--dim); }
-.up-cost { display: flex; align-items: center; gap: 0 2px; }
-.up-cost .cost { margin-right: 8px; }
-.up-buy { width: 104px; justify-content: center; white-space: nowrap; }
-.up-max { display: inline-flex; align-items: center; height: 36px; color: var(--dim); font-size: 14px; font-weight: 500; }
+/* паутина улучшений города: значки с уровнем, сверху вниз */
+.uw { position: relative; width: 100%; margin-top: 4px; }
+.uw-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.uw-lines line { stroke-width: 3; }
+.uw-lines line.off { stroke: #2a2a28; }
+.uw-lines line.half { stroke: #5a5955; stroke-dasharray: 4 4; }
+.uw-lines line.on { stroke: #bdbab2; }
+.uw-node {
+  position: absolute; transform: translate(-50%, -50%); width: 46px; height: 46px; border: 0; padding: 0; cursor: pointer;
+  display: grid; place-items: center; background: var(--panel);
+  box-shadow: 0 -3px 0 0 var(--line), 0 3px 0 0 var(--line), -3px 0 0 0 var(--line), 3px 0 0 0 var(--line);
+}
+.uw-node img { width: 32px; height: 32px; image-rendering: pixelated; transform: translateY(-3px); }
+.uw-node .lvl { position: absolute; top: 37px; left: 50%; transform: translateX(-50%); padding: 0 5px; font-size: 13px; font-weight: 700; line-height: 16px; color: var(--text2); white-space: nowrap; background: #050505; box-shadow: 0 0 0 1px var(--line); }
+.uw-node.locked { opacity: .35; cursor: default; }
+.uw-node.available { box-shadow: 0 -3px 0 0 var(--dim), 0 3px 0 0 var(--dim), -3px 0 0 0 var(--dim), 3px 0 0 0 var(--dim); }
+.uw-node.owned { background: #050505; box-shadow: 0 -3px 0 0 #bdbab2, 0 3px 0 0 #bdbab2, -3px 0 0 0 #bdbab2, 3px 0 0 0 #bdbab2; }
+.uw-node.owned .lvl { color: var(--text); box-shadow: 0 0 0 1px #bdbab2; }
+.uw-node.afford { box-shadow: 0 -3px 0 0 var(--text), 0 3px 0 0 var(--text), -3px 0 0 0 var(--text), 3px 0 0 0 var(--text); animation: glow 1.2s infinite steps(2); }
+.uw-node.max { background: #050505; box-shadow: 0 -3px 0 0 var(--gold), 0 3px 0 0 var(--gold), -3px 0 0 0 var(--gold), 3px 0 0 0 var(--gold); }
+.uw-node.max .lvl { color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.uw-node.bump { animation: bump .25s steps(2); }
+@keyframes bump { 50% { transform: translate(-50%, -50%) scale(1.15); } }
 
 /* улучшение главного здания: такой же ширины, как «Позвать», и вдвое выше */
 .btn.upgrade {
@@ -359,7 +368,7 @@ body[data-tool="hand"] #world { cursor: pointer; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #btn-voyage, .skill.afford, .toast, .chip.spent { animation: none; }
+  #btn-voyage, .skill.afford, .uw-node.afford, .toast, .chip.spent { animation: none; }
 }
 
 /* ---------- узкие экраны */
@@ -383,10 +392,6 @@ body[data-tool="hand"] #world { cursor: pointer; }
   .btn.action { width: auto; min-width: 120px; }
   .btn.ups { width: 60px; height: 52px; }
   #ups { padding: 10px 12px; }
-  .up-row { grid-template-columns: 28px minmax(0, 1fr) 88px; gap: 10px; }
-  .up-ic { width: 28px; height: 28px; }
-  .up-name, .up-line, .up-cost { font-size: 13px; }
-  .up-buy { width: 88px; padding-left: 4px; padding-right: 4px; font-size: 13px; }
   .tool { width: 52px; height: 52px; }
   .tool img { width: 32px; height: 32px; }
   .tool .key { display: none; }

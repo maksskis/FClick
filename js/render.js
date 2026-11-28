@@ -758,6 +758,8 @@
       const hoverRid = this.hover && this.hover.x >= 0 && this.hover.y >= 0 && this.hover.x < w.W && this.hover.y < w.H
         ? w.region[this.hover.y * w.W + this.hover.x] : -2;
       const z = Math.max(2, Math.round(this.cam.zoom * 0.7));
+      // область, которую сейчас сам разведывает король: глаз вместо «?» и прогресс всегда на виду
+      const kingT = g.s.phase === 'play' ? g.autoTarget() : -1;
       for (const r of w.regions) {
         if (!g.explorable(r.id)) continue;
         let [sx, sy] = this.worldToScreen(r.labelX * TS + 8, r.labelY * TS + 8);
@@ -765,10 +767,11 @@
         if (sx < -80 || sy < -80 || sx > this.canvas.width + 80 || sy > this.canvas.height + 80) continue;
         const k = z * dpr;
         const bob = Math.round(Math.sin(this.time * 2 + r.id) * 1.5 * dpr);
-        const hot = hoverRid === r.id || g.s.target === r.id;
+        const king = kingT === r.id;
+        const hot = hoverRid === r.id || g.s.target === r.id || king;
         ctx.globalAlpha = hot ? 1 : 0.6;
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(G.SPR.ic_question, Math.round(sx - 4 * k), Math.round(sy - 9 * k) + bob, 8 * k, 8 * k);
+        ctx.drawImage(G.SPR[king ? 'ic_eye' : 'ic_question'], Math.round(sx - 4 * k), Math.round(sy - 9 * k) + bob, 8 * k, 8 * k);
         const prog = g.s.progress[r.id], cost = g.exploreCost(r.id);
         if (prog > 0 || hot) {
           const bw = 22 * k, bh = 3 * k;

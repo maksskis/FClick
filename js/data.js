@@ -134,18 +134,21 @@
   // Улучшения города (выпадающее окно у кнопки «Разведка»): действуют до конца острова.
   // cost — цена первого уровня, каждый следующий дороже в grow раз
   G.UPGRADES = {
-    axes: { name: 'Острые топоры', icon: 'ic_wood', max: 10, cost: { wood: 30, stone: 20 }, grow: 1.7, pct: 20, desc: 'к добыче дерева' },
-    picks: { name: 'Стальные кирки', icon: 'ic_stone', max: 10, cost: { wood: 30, stone: 30 }, grow: 1.7, pct: 20, desc: 'к добыче камня' },
-    sieve: { name: 'Промывочные лотки', icon: 'ic_gold', max: 10, cost: { stone: 40, gold: 10 }, grow: 1.7, pct: 25, desc: 'к добыче золота' },
-    baskets: { name: 'Плетёные корзины', icon: 'ic_berries', max: 10, cost: { wood: 40, berries: 20 }, grow: 1.7, pct: 20, desc: 'к сбору ягод' },
-    nets: { name: 'Рыбацкие сети', icon: 'ic_fish', max: 10, cost: { wood: 40, fish: 20 }, grow: 1.7, pct: 20, desc: 'к улову рыбы' },
-    carts: { name: 'Тележки', icon: 'ic_planks', max: 10, cost: { stone: 30, planks: 15 }, grow: 1.7, pct: 20, desc: 'к скорости мастерских' },
-    bellows: { name: 'Кузнечные мехи', icon: 'ic_ingots', max: 10, cost: { stone: 60, planks: 20, gold: 15 }, grow: 1.75, pct: 25, desc: 'к скорости шахт и кузниц' },
-    pavement: { name: 'Мощёные дороги', icon: 'ic_road', max: 5, cost: { stone: 50, blocks: 10 }, grow: 2, pct: 10, desc: 'к добыче у дорог' },
-    cellars: { name: 'Погреба', icon: 'ic_house', max: 5, cost: { wood: 60, stone: 40, planks: 10 }, grow: 2, pct: -8, desc: 'к еде на жителя' },
-    lighthouse: { name: 'Маяк', icon: 'ic_ship', max: 5, cost: { planks: 20, blocks: 15 }, grow: 2, pct: 12, desc: 'к скорости прибытия' },
-    torches: { name: 'Факелы', icon: 'ic_torch', max: 4, cost: { wood: 40, berries: 30 }, grow: 2, pct: -10, desc: 'к опасности катакомб' },
-    fair: { name: 'Ярмарка', icon: 'market', max: 4, cost: { gold: 30, planks: 20 }, grow: 2, pct: -4, desc: 'к комиссии рынка' },
+    // паутина сверху вниз: pos — [колонка, ряд], ветка открывается, когда у parent есть хоть один уровень
+    spyglass: { name: 'Подзорная труба', icon: 'ic_eye', max: 10, cost: { wood: 20, stone: 10 }, grow: 1.8, step: 0.5, pos: [0, 0],
+      desc: 'к разведке короля', note: 'Король сам изучает туман быстрее, даже когда вы не кликаете.' },
+    axes: { name: 'Острые топоры', icon: 'ic_wood', max: 10, cost: { wood: 30, stone: 20 }, grow: 1.7, pct: 20, pos: [-2, 1], parent: 'spyglass', desc: 'к добыче дерева' },
+    carts: { name: 'Тележки', icon: 'ic_planks', max: 10, cost: { stone: 30, planks: 15 }, grow: 1.7, pct: 20, pos: [0, 1], parent: 'spyglass', desc: 'к скорости мастерских' },
+    cellars: { name: 'Погреба', icon: 'ic_house', max: 5, cost: { wood: 60, stone: 40, planks: 10 }, grow: 2, pct: -8, pos: [2, 1], parent: 'spyglass', desc: 'к еде на жителя' },
+    picks: { name: 'Стальные кирки', icon: 'ic_stone', max: 10, cost: { wood: 30, stone: 30 }, grow: 1.7, pct: 20, pos: [-2.5, 2], parent: 'axes', desc: 'к добыче камня' },
+    baskets: { name: 'Плетёные корзины', icon: 'ic_berries', max: 10, cost: { wood: 40, berries: 20 }, grow: 1.7, pct: 20, pos: [-1.5, 2], parent: 'axes', desc: 'к сбору ягод' },
+    bellows: { name: 'Кузнечные мехи', icon: 'ic_ingots', max: 10, cost: { stone: 60, planks: 20, gold: 15 }, grow: 1.75, pct: 25, pos: [-0.5, 2], parent: 'carts', desc: 'к скорости шахт и кузниц' },
+    pavement: { name: 'Мощёные дороги', icon: 'ic_road', max: 5, cost: { stone: 50, blocks: 10 }, grow: 2, pct: 10, pos: [0.5, 2], parent: 'carts', desc: 'к добыче у дорог' },
+    lighthouse: { name: 'Маяк', icon: 'ic_ship', max: 5, cost: { planks: 20, blocks: 15 }, grow: 2, pct: 12, pos: [1.5, 2], parent: 'cellars', desc: 'к скорости прибытия' },
+    fair: { name: 'Ярмарка', icon: 'market', max: 4, cost: { gold: 30, planks: 20 }, grow: 2, pct: -4, pos: [2.5, 2], parent: 'cellars', desc: 'к комиссии рынка' },
+    sieve: { name: 'Промывочные лотки', icon: 'ic_gold', max: 10, cost: { stone: 40, gold: 10 }, grow: 1.7, pct: 25, pos: [-2.5, 3], parent: 'picks', desc: 'к добыче золота' },
+    nets: { name: 'Рыбацкие сети', icon: 'ic_fish', max: 10, cost: { wood: 40, fish: 20 }, grow: 1.7, pct: 20, pos: [-1.5, 3], parent: 'baskets', desc: 'к улову рыбы' },
+    torches: { name: 'Факелы', icon: 'ic_torch', max: 4, cost: { wood: 40, berries: 30 }, grow: 2, pct: -10, pos: [2.5, 3], parent: 'fair', desc: 'к опасности катакомб' },
   };
 
   // Баланс

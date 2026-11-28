@@ -36,7 +36,7 @@
     critChance() { return 0.03 * this.skill('crit'); },
     critMult() { return B.critMult + 2 * this.skill('temper'); },
     // король разведывает сам: секунд разведки в секунду (+ башни и «Неутомимость»)
-    autoRate() { return B.kingRate + this.towers * G.BUILDINGS.tower.autoclick + 0.5 * this.skill('tireless'); },
+    autoRate() { return B.kingRate + this.towers * G.BUILDINGS.tower.autoclick + 0.5 * this.skill('tireless') + G.UPGRADES.spyglass.step * this.up('spyglass'); },
     up(id) { return (this.s && this.s.up && this.s.up[id]) || 0; },
     upPct(id) { const d = G.UPGRADES[id]; return d ? (d.pct / 100) * this.up(id) : 0; },
     prodMult(res) { return (1 + 0.1 * this.skill('prod')) * (1 + 0.25 * this.skill(RES_SKILL[res])) * (1 + this.upPct(RES_UP[res])); },
@@ -641,8 +641,11 @@
       for (const r in d.cost) out[r] = Math.ceil(d.cost[r] * k);
       return out;
     },
+    // ветка паутины открывается, когда у родителя есть хотя бы один уровень
+    upLocked(id) { const p = G.UPGRADES[id].parent; return !!p && this.up(p) < 1; },
     buyUp(id) {
       const d = G.UPGRADES[id];
+      if (this.upLocked(id)) return { ok: false, reason: G.L('Сначала улучшите: ', 'Upgrade first: ') + G.UPGRADES[d.parent].name };
       if (this.up(id) >= d.max) return { ok: false, reason: G.L('Улучшено до предела', 'Fully upgraded') };
       const cost = this.upCost(id);
       if (!this.canAfford(cost)) return { ok: false, reason: G.L('Не хватает: ', 'Missing: ') + this.missing(cost) };
@@ -653,7 +656,7 @@
     },
     upsAffordable() {
       let n = 0;
-      for (const id in G.UPGRADES) if (this.up(id) < G.UPGRADES[id].max && this.canAfford(this.upCost(id))) n++;
+      for (const id in G.UPGRADES) if (!this.upLocked(id) && this.up(id) < G.UPGRADES[id].max && this.canAfford(this.upCost(id))) n++;
       return n;
     },
 
