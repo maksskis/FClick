@@ -33,54 +33,73 @@
     { name: 'Горы', build: false },
   ];
 
-  // Ресурсы. Еда — общая категория: ягоды, рыба, копчёная рыба и обеды; у каждой своя сытность
-  G.RES_ORDER = ['wood', 'stone', 'gold', 'berries', 'fish', 'smoked', 'meals', 'planks', 'blocks', 'ingots', 'tools'];
-  G.FOOD = ['berries', 'fish', 'smoked', 'meals'];
-  G.FOOD_VALUE = { berries: 1, fish: 1, smoked: 3, meals: 5 };
-  // плашки сверху: вся еда — одной плашкой «Еда»
-  G.TOP_ORDER = ['wood', 'stone', 'gold', 'food', 'planks', 'blocks', 'ingots', 'tools'];
+  // Ресурсы. Еда — общая категория: у каждой еды своя сытность.
+  // Платина — редкий ресурс у гор: без неё не построить Ратушу, Цитадель и мастерские высоких уровней
+  G.RES_ORDER = ['wood', 'stone', 'gold', 'platinum', 'berries', 'fish', 'crabs', 'jam', 'smoked', 'sticks', 'meals', 'planks', 'blocks', 'ingots', 'tools', 'beams', 'columns', 'jewels'];
+  G.FOOD = ['berries', 'fish', 'crabs', 'jam', 'smoked', 'sticks', 'meals'];
+  G.FOOD_VALUE = { berries: 1, fish: 1, crabs: 1, jam: 3, smoked: 3, sticks: 5, meals: 9 };
+  // изделия высоких уровней — для монумента и дорогих построек
+  G.GOODS = ['beams', 'columns', 'jewels'];
+  // плашки сверху: вся еда — одной плашкой «Еда», изделия — одной плашкой «Изделия»
+  G.TOP_ORDER = ['wood', 'stone', 'gold', 'platinum', 'food', 'planks', 'blocks', 'ingots', 'tools', 'goods'];
   G.RES = {
     wood: { name: 'Дерево', raw: true, desc: 'Добывают жители в рощах. Нужно почти для всех построек.' },
     stone: { name: 'Камень', raw: true, desc: 'Добывают у каменных глыб. Дороги и фундаменты.' },
     gold: { name: 'Золото', raw: true, desc: 'Жилы в горах. Платят за «Клик разведчика», шахта плавит из него слитки.' },
-    food: { name: 'Еда', raw: true, desc: 'Ягоды, рыба, копчёная рыба и обеды вместе. Жители едят еду, за еду зовут новых жителей.' },
-    berries: { name: 'Ягоды', raw: true, food: true, desc: 'Собирают с ягодников. Еда: 1 ягода = 1. Кухня варит из ягод обеды.' },
-    fish: { name: 'Рыба', raw: true, food: true, desc: 'Ловят у рыбных мест. Еда: 1 рыба = 1. Коптильня делает из неё копчёную рыбу.' },
-    smoked: { name: 'Копчёная рыба', food: true, desc: 'Коптильня делает её из рыбы. Еда: 1 копчёная рыба = 3.' },
-    meals: { name: 'Обеды', food: true, desc: 'Кухня варит их из ягод. Самая сытная еда: 1 обед = 5. Жители едят обеды первыми, и пока едят — все работают быстрее.' },
+    platinum: { name: 'Платина', raw: true, desc: 'Редкая жила у самых гор. Без платины не построить Ратушу и Цитадель, кузницу и мастерские IV уровня; ювелир делает из неё украшения.' },
+    food: { name: 'Еда', raw: true, desc: 'Ягоды, рыба, крабы, варенье, копчёная рыба, крабовые палочки и обеды вместе. Жители едят еду, за еду зовут новых жителей.' },
+    goods: { name: 'Изделия', desc: 'Балки, колонны и украшения — для монумента, Цитадели и дорогих построек.' },
+    berries: { name: 'Ягоды', raw: true, food: true, desc: 'Собирают с ягодников. Еда: 1 ягода = 1. Кухня у ягодника варит из них варенье.' },
+    fish: { name: 'Рыба', raw: true, food: true, desc: 'Ловят у рыбных мест. Еда: 1 рыба = 1. Коптильня делает из неё копчёную рыбу, кухня у рыбного места — обеды.' },
+    crabs: { name: 'Крабы', raw: true, food: true, desc: 'Ловят на крабовых отмелях. Еда: 1 краб = 1. Коптильня у отмели делает из них крабовые палочки.' },
+    jam: { name: 'Варенье', food: true, desc: 'Кухня у ягодника варит его из ягод. Еда: 1 варенье = 3.' },
+    smoked: { name: 'Копчёная рыба', food: true, desc: 'Коптильня у рыбного места делает её из рыбы. Еда: 1 копчёная рыба = 3.' },
+    sticks: { name: 'Крабовые палочки', food: true, desc: 'Коптильня у крабовой отмели делает их из крабов. Еда: 1 палочка = 5.' },
+    meals: { name: 'Обеды', food: true, desc: 'Кухня у рыбного места готовит их из рыбы и крабовых палочек. Самая сытная еда: 1 обед = 9. Жители едят обеды первыми, и пока едят — все работают быстрее.' },
     planks: { name: 'Доски', desc: 'Лесопилка делает их из дерева.' },
     blocks: { name: 'Блоки', desc: 'Каменотёс тешет их из камня.' },
     ingots: { name: 'Слитки', desc: 'Шахта переплавляет золото в слитки.' },
-    tools: { name: 'Инструменты', desc: 'Кузница выковывает их из досок и слитков. Нужны для Ратуши, Цитадели, башни, причала и обелиска.' },
+    tools: { name: 'Инструменты', desc: 'Кузница делает их из того, что рядом: у шахты — из слитков и досок, у лесопилки — из досок, у каменотёса — из блоков. Нужны для построек IV уровня, Ратуши и Цитадели.' },
+    beams: { name: 'Балки', desc: 'Столярня у лесопилки делает их из досок и инструментов. Для монумента и Цитадели.' },
+    columns: { name: 'Колонны', desc: 'Камнерезня у каменотёса вытёсывает их из блоков. Для монумента и Цитадели.' },
+    jewels: { name: 'Украшения', desc: 'Ювелир у платиновой жилы делает их из платины и слитков. Самый дорогой товар — для монумента.' },
   };
 
-  // Ресурсные точки (спрятаны в тумане). Одна точка с жителем кормит одну мастерскую
+  // Ресурсные точки (спрятаны в тумане). Точка с жителем добывает больше, чем тратит её мастерская
   G.NODES = {
     tree: { name: 'Роща', gen: 'рощи', res: 'wood', rate: 0.5, desc: 'Старые деревья. Житель рубит дерево.' },
     stone: { name: 'Каменная глыба', gen: 'глыбы', res: 'stone', rate: 0.4, desc: 'Житель откалывает камень.' },
-    gold: { name: 'Золотая жила', gen: 'жилы', res: 'gold', rate: 0.3, desc: 'Блестящая жила в скале. Житель добывает золото.' },
+    gold: { name: 'Золотая жила', gen: 'жилы', res: 'gold', rate: 0.45, desc: 'Блестящая жила в скале. Житель добывает золото.' },
+    platinum: { name: 'Платиновая жила', gen: 'платиновой жилы', res: 'platinum', rate: 0.15, desc: 'Редкая жила у самых гор. Платина идёт на Ратушу, Цитадель, кузницу и мастерские IV уровня.' },
     berry: { name: 'Ягодник', gen: 'ягодника', res: 'berries', rate: 0.6, desc: 'Кусты с ягодами. Житель собирает ягоды.' },
     fish: { name: 'Рыбное место', gen: 'рыбного места', res: 'fish', rate: 0.5, desc: 'Здесь водится рыба. Житель рыбачит с берега.' },
+    crab: { name: 'Крабовая отмель', gen: 'крабовой отмели', res: 'crabs', rate: 0.4, desc: 'На отмели водятся крабы. Житель ловит их с берега.' },
     cave: { name: 'Катакомбы', cave: true, desc: 'Тёмный ход в скалу. Отправьте жителя на разведку: он вернётся с добычей или не вернётся вовсе. Когда ярусы кончатся, своды рухнут.' },
     // находки: лежат в открытых областях, открываются кликом рукой
     chest: { name: 'Сундук', find: true, desc: 'Старый сундук. Кликните, чтобы открыть: внутри разные ресурсы.' },
     relic: { name: 'Реликвия', find: true, desc: 'Древняя вещь первых мореходов. Подберите — она даёт очки престижа.' },
     camp: { name: 'Заброшенный лагерь', find: true, desc: 'Кто-то жил здесь до вас. Король может обыскать лагерь: там бывает сокровище — а бывает и зверь.' },
-    lair: { name: 'Логово зверей', find: true, desc: 'Отсюда выходят звери и нападают на жителей поблизости. Сторожевая башня рядом держит их в норе.' },
+    lair: { name: 'Логово зверей', find: true, desc: 'Отсюда выходят звери. Король может зачистить логово: при удаче — богатая добыча и логово пустеет, при неудаче выбегает стая из 10 волков. Сторожевая башня рядом держит зверей в норе.' },
   };
+  // точка, которую заняла работающая мастерская рядом, добывает больше
+  G.NODE_SYN = 0.3;
 
-  // Главное здание: улучшается кнопкой слева внизу. Каждый уровень даёт места и открывает постройки
+  // Главное здание: улучшается кнопкой слева внизу. Каждый уровень даёт места, открывает постройки
+  // и ускоряет добычу и мастерские (HALL_BONUS за уровень выше первого)
   G.HALL = [
     { name: 'Палатка', cap: 3 },
     { name: 'Хижина', cap: 5, cost: { wood: 20, stone: 10, berries: 10 } },
     { name: 'Дом старосты', cap: 8, cost: { wood: 200, stone: 120, planks: 20, berries: 40 } },
-    { name: 'Ратуша', cap: 12, cost: { wood: 1500, stone: 1000, planks: 200, tools: 20, meals: 50 } },
-    { name: 'Цитадель', cap: 18, cost: { planks: 2000, blocks: 1500, ingots: 150, tools: 100, smoked: 200 } },
+    { name: 'Ратуша', cap: 12, cost: { wood: 1500, stone: 1000, planks: 200, tools: 20, jam: 60, platinum: 20 } },
+    { name: 'Цитадель', cap: 18, cost: { planks: 2000, blocks: 1500, ingots: 150, tools: 100, smoked: 200, platinum: 80, beams: 30, columns: 30 } },
   ];
+  G.HALL_BONUS = { gather: 0.1, work: 0.1 };
   G.roman = (n) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][n] || String(n);
 
-  // Здания. near — рядом (в радиусе 2 клеток) должна быть точка одного из типов
-  G.BUILD_ORDER = ['road', 'house', 'sawmill', 'mason', 'kitchen', 'smokehouse', 'market', 'guard', 'mine', 'forge', 'manor', 'pier', 'tower', 'obelisk'];
+  // Здания. near — рядом (в радиусе 2 клеток) должна быть свободная точка одного из типов (мастерская её занимает),
+  // nearB — рядом должна стоять одна из построек. recipes — что делает мастерская: рецепт выбирается по тому,
+  // у чего она стоит (at — тип точки или постройки)
+  G.BUILD_ORDER = ['road', 'house', 'sawmill', 'mason', 'kitchen', 'smokehouse', 'market', 'guard', 'mine', 'forge', 'manor', 'pier', 'tower', 'joinery', 'carver', 'jeweler', 'obelisk'];
   // синергия: мастерскую усиливает её ресурс рядом (лесопилку — роща, каменотёса — глыба…), дома, башни и
   // усадьбы — постройка рядом (вплотную или через клетку). У каждой постройки синергия одна: есть или нет
   G.SYN_MAX = 1;
@@ -88,47 +107,61 @@
   // граница разведки: сколько шагов-областей от стартовой можно разведывать при каждом уровне главного здания.
   // I — 2 шага, II и III — доля самого дальнего шага острова, с Ратуши (IV) — весь остров
   G.EXPLORE_LIMIT = [2, 0.45, 0.72, 1, 1];
+  // разведка вглубь: рядом с областью (6 клеток) должно стоять столько построек (кроме дорог), чем дальше — тем больше
+  G.EXPLORE_NEAR = 6;
+  G.exploreNeed = (hops) => (hops <= 1 ? 0 : Math.ceil((hops - 1) / 2));
+  const RAW_NODES = ['tree', 'stone', 'gold', 'platinum', 'berry', 'fish', 'crab'];
+  // мастерская тратит в 1,5 раза меньше, чем добывает её точка (обе с синергией +30%)
   G.BUILDINGS = {
-    hall: { name: 'Главное здание', size: 2, desc: 'Отсюда всё начинается. Улучшайте его кнопкой слева внизу. Дороги ведут от него к постройкам.' },
+    hall: { name: 'Главное здание', size: 2, desc: 'Отсюда всё начинается. Улучшайте его кнопкой слева внизу: каждый уровень ускоряет добычу и мастерские. Дороги ведут от него к постройкам.' },
     road: { name: 'Дорога', lvl: 1, cost: { stone: 2 }, desc: 'Протяните или кликните начало и конец — дорога проложится по кратчайшему пути. Без дороги к главному зданию не работают ни постройки, ни жители на ресурсах. С дорогой добыча ещё на 25% быстрее, а жители ходят по ней быстрее.' },
-    house: { name: 'Дом', lvl: 1, cost: { wood: 15, stone: 5 }, cap: 2, desc: 'Жильё для новых жителей. Места появятся, когда к дому проведут дорогу.',
+    house: { name: 'Дом', lvl: 1, cost: { wood: 15, stone: 5 }, cap: 2, desc: 'Жильё для новых жителей. Места появятся, когда к дому проведут дорогу. Постройки рядом с туманом нужны, чтобы разведывать дальше.',
       syn: { with: ['house'], per: 0.1, kind: 'arrive', ru: 'жители приходят быстрее на 10%', en: 'settlers arrive 10% faster' } },
-    // мастерская потребляет столько же, сколько даёт её ресурс: одна роща кормит одну лесопилку
     sawmill: {
       name: 'Лесопилка', lvl: 2, cost: { wood: 20, stone: 10 }, near: ['tree'], worker: true,
-      input: { wood: 2 }, output: { planks: 1 }, time: 4,
+      recipes: [{ at: 'tree', input: { wood: 2 }, output: { planks: 1 }, time: 6 }],
       syn: { with: ['tree'], per: 0.3, kind: 'speed', ru: 'пилит быстрее на 30%', en: 'saws 30% faster' },
       desc: 'Перерабатывает дерево в доски. Ставится рядом с рощей.',
     },
     mason: {
       name: 'Каменотёс', lvl: 2, cost: { wood: 20, stone: 15 }, near: ['stone'], worker: true,
-      input: { stone: 2 }, output: { blocks: 1 }, time: 5,
+      recipes: [{ at: 'stone', input: { stone: 2 }, output: { blocks: 1 }, time: 7.5 }],
       syn: { with: ['stone'], per: 0.3, kind: 'speed', ru: 'тешет камень быстрее на 30%', en: 'cuts stone 30% faster' },
       desc: 'Тешет камень в блоки. Ставится рядом с каменной глыбой.',
     },
     kitchen: {
-      name: 'Кухня', lvl: 2, cost: { wood: 25, stone: 10 }, near: ['berry'], worker: true,
-      input: { berries: 2 }, output: { meals: 1 }, time: 3.5,
-      syn: { with: ['berry'], per: 0.4, kind: 'speed', ru: 'готовит быстрее на 40%', en: 'cooks 40% faster' },
-      desc: 'Варит обеды из ягод: 2 ягоды (2 еды) → 1 обед (5 еды). Ставится рядом с ягодником.',
+      name: 'Кухня', lvl: 2, cost: { wood: 25, stone: 10 }, near: ['berry', 'fish'], worker: true,
+      recipes: [
+        { at: 'berry', input: { berries: 2 }, output: { jam: 1 }, time: 5 },
+        { at: 'fish', input: { fish: 1, sticks: 1 }, output: { meals: 1 }, time: 8 },
+      ],
+      syn: { with: ['berry', 'fish'], per: 0.3, kind: 'speed', ru: 'готовит быстрее на 30%', en: 'cooks 30% faster' },
+      desc: 'У ягодника варит варенье: 2 ягоды → 1 варенье (3 еды). У рыбного места готовит обеды: 1 рыба + 1 крабовая палочка → 1 обед (9 еды).',
     },
     smokehouse: {
-      name: 'Коптильня', lvl: 2, cost: { wood: 25, stone: 10 }, near: ['fish'], worker: true,
-      input: { fish: 1 }, output: { smoked: 1 }, time: 2,
-      syn: { with: ['fish'], per: 0.4, kind: 'speed', ru: 'коптит быстрее на 40%', en: 'smokes 40% faster' },
-      desc: 'Коптит рыбу: 1 рыба (1 еда) → 1 копчёная рыба (3 еды). Ставится у рыбного места.',
+      name: 'Коптильня', lvl: 2, cost: { wood: 25, stone: 10 }, near: ['fish', 'crab'], worker: true,
+      recipes: [
+        { at: 'fish', input: { fish: 1 }, output: { smoked: 1 }, time: 3 },
+        { at: 'crab', input: { crabs: 2 }, output: { sticks: 1 }, time: 7.5 },
+      ],
+      syn: { with: ['fish', 'crab'], per: 0.3, kind: 'speed', ru: 'коптит быстрее на 30%', en: 'smokes 30% faster' },
+      desc: 'У рыбного места коптит рыбу: 1 рыба → 1 копчёная (3 еды). У крабовой отмели делает крабовые палочки: 2 краба → 1 палочка (5 еды).',
     },
     mine: {
       name: 'Шахта', lvl: 3, cost: { wood: 30, stone: 25 }, near: ['gold'], worker: true,
-      input: { gold: 3 }, output: { ingots: 1 }, time: 10,
+      recipes: [{ at: 'gold', input: { gold: 3 }, output: { ingots: 1 }, time: 10 }],
       syn: { with: ['gold'], per: 0.3, kind: 'speed', ru: 'плавит быстрее на 30%', en: 'smelts 30% faster' },
-      desc: 'Переплавляет золото в слитки. Ставится рядом с золотой жилой.',
+      desc: 'Переплавляет золото в слитки: 3 золота → 1 слиток. Ставится рядом с золотой жилой.',
     },
     forge: {
-      name: 'Кузница', lvl: 3, cost: { stone: 40, blocks: 10, ingots: 3 }, worker: true,
-      input: { planks: 1, ingots: 1 }, output: { tools: 1 }, time: 10,
-      syn: { with: ['gold', 'stone'], per: 0.4, kind: 'speed', ru: 'куёт быстрее на 40%', en: 'forges 40% faster' },
-      desc: 'Выковывает инструменты из досок и слитков. Ставится где угодно.',
+      name: 'Кузница', lvl: 3, cost: { stone: 40, blocks: 10, ingots: 3, platinum: 2 }, nearB: ['mine', 'sawmill', 'mason'], worker: true,
+      recipes: [
+        { at: 'mine', input: { ingots: 1, planks: 1 }, output: { tools: 1 }, time: 10 },
+        { at: 'sawmill', input: { planks: 3 }, output: { tools: 1 }, time: 14 },
+        { at: 'mason', input: { blocks: 3 }, output: { tools: 1 }, time: 14 },
+      ],
+      syn: { with: ['mine', 'sawmill', 'mason'], per: 0.3, kind: 'speed', ru: 'куёт быстрее на 30%', en: 'forges 30% faster' },
+      desc: 'Делает инструменты из того, что рядом: у шахты — из слитков и досок, у лесопилки — из досок, у каменотёса — из блоков.',
     },
     guard: {
       name: 'Сторожевая башня', lvl: 2, cost: { wood: 30, stone: 25 }, guard: 3, worker: true,
@@ -136,28 +169,53 @@
       desc: 'Поставьте в башню жителя-лучника: он защищает жителей в радиусе 3 клеток, зверь погибает с одного выстрела. Рядом с логовом не выпускает зверей. На чудовище из катакомб не действует. Нужна дорога.',
     },
     market: {
-      name: 'Рынок', lvl: 2, cost: { wood: 40, stone: 20 }, water: true, worker: true,
-      desc: 'Ставится у воды. Бартер ресурсов по курсу добычи. С торговцем может менять сам.',
-      syn: { with: ['fish', 'berry'], per: 0.5, kind: 'trade', ru: 'авто-обмен быстрее на 50%', en: 'auto-trade 50% faster' },
+      name: 'Рынок', lvl: 2, cost: { wood: 40, stone: 20 }, worker: true,
+      desc: 'Бартер ресурсов по курсу добычи, у каждого рынка свои настройки. Рядом с ресурсом рынок специализируется на нём: обмен этого ресурса выгоднее и без комиссии. С торговцем меняет сам.',
+      syn: { with: RAW_NODES, per: 0.25, kind: 'trade', ru: 'обмен ресурса этой точки выгоднее на 25% и без комиссии', en: 'trading this resource is 25% better and fee-free' },
     },
     pier: {
       name: 'Причал', lvl: 3, cost: { wood: 80, planks: 30, blocks: 10, smoked: 10 }, water: true, pier: true,
-      syn: { with: ['fish'], per: 0.4, kind: 'loot', ru: 'добыча плаваний больше на 40%', en: 'voyage loot 40% bigger' },
-      desc: 'Ставится у воды. Отправьте до 10 жителей в плавание: корабль уйдёт за горизонт и вернётся с добычей — или не вернётся.',
+      syn: { with: ['fish', 'crab'], per: 0.4, kind: 'loot', ru: 'добыча плаваний больше на 40%', en: 'voyage loot 40% bigger' },
+      desc: 'Ставится у моря. Отправьте до 10 жителей в плавание: корабль дождётся команду, уйдёт за горизонт и вернётся с добычей — или не вернётся.',
     },
-    manor: { name: 'Усадьба', lvl: 3, cost: { planks: 10, blocks: 8, meals: 5 }, cap: 5, desc: 'Большой каменный дом. Нужна дорога.',
+    manor: { name: 'Усадьба', lvl: 3, cost: { planks: 10, blocks: 8, jam: 5 }, cap: 5, desc: 'Большой каменный дом. Нужна дорога.',
       syn: { with: ['house', 'manor'], per: 2, kind: 'cap', ru: '+2 места', en: '+2 places' } },
     tower: {
-      name: 'Башня разведки', lvl: 4, cost: { planks: 15, blocks: 15, tools: 5, smoked: 10 }, autoclick: 1,
+      name: 'Башня разведки', lvl: 4, cost: { planks: 15, blocks: 15, tools: 5, smoked: 10, platinum: 3 }, autoclick: 1,
       syn: { with: ['guard'], per: 1, kind: 'scout', ru: '+1 с разведки в секунду', en: '+1 s of scouting per second' },
-      desc: 'Дозорные помогают королю: +1 секунда разведки в секунду. Нужна дорога.',
+      desc: 'Дозорные помогают королю: +1 секунда разведки в секунду, пока король на месте. Нужна дорога.',
+    },
+    joinery: {
+      name: 'Столярня', lvl: 4, cost: { planks: 80, blocks: 40, tools: 15, ingots: 10, platinum: 5 }, nearB: ['sawmill'], worker: true,
+      recipes: [{ at: 'sawmill', input: { planks: 4, tools: 1 }, output: { beams: 2 }, time: 12 }],
+      syn: { with: ['sawmill'], per: 0.3, kind: 'speed', ru: 'работает быстрее на 30%', en: 'works 30% faster' },
+      desc: 'Делает балки из досок и инструментов: 4 доски + 1 инструмент → 2 балки. Ставится рядом с лесопилкой.',
+    },
+    carver: {
+      name: 'Камнерезня', lvl: 4, cost: { planks: 40, blocks: 80, tools: 15, ingots: 10, platinum: 5 }, nearB: ['mason'], worker: true,
+      recipes: [{ at: 'mason', input: { blocks: 4, tools: 1 }, output: { columns: 2 }, time: 14 }],
+      syn: { with: ['mason'], per: 0.3, kind: 'speed', ru: 'работает быстрее на 30%', en: 'works 30% faster' },
+      desc: 'Вытёсывает колонны из блоков: 4 блока + 1 инструмент → 2 колонны. Ставится рядом с каменотёсом.',
+    },
+    jeweler: {
+      name: 'Ювелир', lvl: 4, cost: { blocks: 60, ingots: 20, tools: 20, platinum: 10 }, near: ['platinum'], worker: true,
+      recipes: [{ at: 'platinum', input: { platinum: 2, ingots: 1 }, output: { jewels: 1 }, time: 20 }],
+      syn: { with: ['platinum'], per: 0.3, kind: 'speed', ru: 'работает быстрее на 30%', en: 'works 30% faster' },
+      desc: 'Делает украшения из платины и слитков: 2 платины + 1 слиток → 1 украшение. Ставится рядом с платиновой жилой.',
     },
     obelisk: {
-      name: 'Обелиск', lvl: 5, size: 2, unique: true, prestige: 0.3,
-      cost: { wood: 400, stone: 400, gold: 150, berries: 150, fish: 150, smoked: 80, meals: 80, planks: 200, blocks: 200, ingots: 60, tools: 40 },
-      desc: 'Память о колонии: +30% очков престижа при отплытии. Один на остров, занимает 2×2 клетки. Нужна дорога.',
+      name: 'Обелиск', lvl: 5, size: 2, unique: true, prestige: 0.3, nearHall: 2,
+      cost: { wood: 400, stone: 400, gold: 150, smoked: 80, meals: 60, planks: 200, blocks: 200, ingots: 60, tools: 40, platinum: 40, beams: 40, columns: 40, jewels: 20 },
+      desc: 'Монумент колонии у главного здания: +30% очков престижа при отплытии. Один на остров, 2×2 клетки, ставится рядом с главным зданием.',
     },
   };
+  // какой рецепт у мастерской, стоящей у точки или постройки at
+  G.recipeAt = (type, at) => {
+    const d = G.BUILDINGS[type];
+    return (d && d.recipes && d.recipes.find((r) => r.at === at)) || null;
+  };
+  // для отплытия: сколько каждого ресурса взять на корабль
+  G.VOYAGE_NEED = { wood: 100, stone: 100, gold: 100, platinum: 20, berries: 100, fish: 100, crabs: 50, jam: 50, smoked: 50, sticks: 30, meals: 30, planks: 100, blocks: 100, ingots: 50, tools: 30, beams: 10, columns: 10, jewels: 5 };
 
   // Улучшения города (выпадающее окно у кнопки «Разведка»): действуют до конца острова.
   // cost — цена первого уровня, каждый следующий дороже в grow раз

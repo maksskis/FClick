@@ -251,16 +251,26 @@
       }).join('');
       const eat = g.s.pop * g.foodPerResident();
       let extra = `<div class="row">${G.L('Жители едят', 'Settlers eat')}: <b>${eat.toFixed(2)}</b> ${G.L('еды', 'food')}${U}</div>`;
-      extra += `<div class="row dim">${G.L('Сначала обеды, потом копчёную рыбу, рыбу и ягоды. За жителя платят ягодами и рыбой, обедами — в последнюю очередь.', 'Meals first, then smoked fish, fish and berries. Settlers are paid for with berries and fish first, meals last.')}</div>`;
+      extra += `<div class="row dim">${G.L('Сначала обеды, потом еду посытнее — палочки, копчёную рыбу, варенье — и только потом рыбу, крабов и ягоды. За жителя платят простой едой, обедами — в последнюю очередь.', 'Meals first, then the more filling food (sticks, smoked fish, jam), and only then fish, crabs and berries. Settlers are paid for with simple food first, meals last.')}</div>`;
       extra += `<div class="row ${g.fed > 0.05 ? '' : 'dim'}">${G.L('Сытость (доля обедов)', 'Fed (share of meals)')}: <b>${Math.round(g.fed * 100)}%</b> → ${G.L('работа', 'work')} +${Math.round(g.fedBonus() * g.fed * 100)}%</div>`;
-      if (g.shipKeep()) extra += `<div class="row dim">${G.L(`Запас для корабля: последние ${g.shipKeep()} каждой еды не едят, пока есть другая`, `Ship stores: the last ${g.shipKeep()} of each food are kept while there is other food`)}</div>`;
+      if (g.shipKeep()) extra += `<div class="row dim">${G.L('Запас для корабля: нужное для отплытия количество каждой еды не едят, пока есть другая', 'Ship stores: the amount of each food needed to sail is kept while there is other food')}</div>`;
       if (g.hungry) extra += `<div class="row bad">${G.L('Голод: еды нет, все работают вдвое медленнее', 'Hunger: no food, everyone works at half speed')}</div>`;
       return `<h4>${resIcon('food')} ${G.RES.food.name}</h4><p>${G.RES.food.desc}</p>
         <div class="row">${G.L('Всего', 'Total')}: <b>${Math.floor(g.foodTotal())}</b> ${G.L('еды', 'food')} · ${G.L('итого', 'total')} <b>${G.fmtRate(g.foodRate())}${U}</b></div>
         <div class="flows"><div class="ft">${G.L('Виды еды · сытность', 'Kinds of food · value')}</div>${rows}</div>${extra}`;
     },
+    // изделия: балки, колонны, украшения — одной плашкой
+    goodsTip() {
+      const g = G.Game, U = G.L('/с', '/s');
+      const rows = G.GOODS.map((r) => {
+        const rate = g.rates[r] || 0;
+        return `<div class="flow ${rate < -0.0005 ? 'out' : 'in'}"><span>${resIcon(r)} ${G.RES[r].name}</span><b>${G.fmt(g.s.res[r])}${Math.abs(rate) >= 0.005 ? ` · ${G.fmtRate(rate)}${U}` : ''}</b></div>`;
+      }).join('');
+      return `<h4>${resIcon('goods')} ${G.RES.goods.name}</h4><p>${G.RES.goods.desc}</p><div class="flows">${rows}</div>`;
+    },
     resTip(r) {
       if (r === 'food') return this.foodTip();
+      if (r === 'goods') return this.goodsTip();
       const g = G.Game, def = G.RES[r];
       const rate = g.rates[r] || 0;
       const fl = g.flows[r] || {};
@@ -322,9 +332,9 @@
         <p>• Улучшайте главное здание кнопкой слева внизу: оно открывает новые постройки.</p>
         <p>• Катакомбы: отправьте жителя внутрь — он принесёт добычу или погибнет. Опасность каждый раз своя.</p>
         <p>• Рынок у воды — бартер. Причал — отправьте до 10 жителей в плавание за добычей.</p>
-        <p>• Мастерские ставятся рядом с ресурсом и перерабатывают сырьё. Кузница — где угодно.</p>
-        <p>• Дорога: протяните или кликните начало и конец — путь проложится сам.</p>
-        <p>• Чтобы отплыть к новому острову, откройте весь остров и соберите по 100 каждого ресурса.</p>
+        <p>• ${G.L('Мастерские ставятся рядом с ресурсом, и что они делают, зависит от того, у чего стоят. Кузница, столярня и камнерезня — рядом с другими мастерскими.', 'Workshops stand next to a resource, and what they make depends on what they stand by. The forge, joinery and carver stand next to other workshops.')}</p>
+        <p>• ${G.L('Дорога: протяните или кликните начало и конец — путь проложится сам.', 'Road: drag, or click the start and the end: the path lays itself.')}</p>
+        <p>• ${G.L('Чтобы отплыть к новому острову, откройте весь остров и соберите запас для корабля (наведите на кнопку отплытия).', 'To sail to a new island, reveal the whole island and gather the ship stores (hover the sail button).')}</p>
         <p class="dim">Мышь: перетаскивание — сдвиг карты, колесо — масштаб, ПКМ / Esc — отмена. Клавиши 1–0, K, F, M, P, X, WASD. На телефоне: двумя пальцами — сдвиг и масштаб, долгое нажатие на кнопку — подсказка.</p>`;
     },
 
@@ -332,14 +342,14 @@
       const g = G.Game, s = g.s;
       for (const r of G.TOP_ORDER) {
         const c = this.chips[r];
-        const v = r === 'food' ? g.foodTotal() : s.res[r];
+        const v = r === 'food' ? g.foodTotal() : r === 'goods' ? G.GOODS.reduce((a, x) => a + s.res[x], 0) : s.res[r];
         const vs = G.fmt(v);
         if (c.v.textContent !== vs) c.v.textContent = vs;
-        const rate = r === 'food' ? g.foodRate() : g.rates[r] || 0;
+        const rate = r === 'food' ? g.foodRate() : r === 'goods' ? G.GOODS.reduce((a, x) => a + (g.rates[x] || 0), 0) : g.rates[r] || 0;
         const rs = Math.abs(rate) >= 0.005 ? G.fmtRate(rate) : '';
         if (c.rate.textContent !== rs) { c.rate.textContent = rs; c.rate.classList.toggle('neg', rate < 0); }
-        if (!G.RES[r].raw) {
-          const show = v >= 0.01 || this.hasProducer(r) || Math.abs(rate) > 0.001;
+        if (!G.RES[r].raw || r === 'platinum') {
+          const show = v >= 0.01 || (r === 'platinum' && s.hallLvl >= 3) || (r === 'goods' ? G.GOODS.some((x) => this.hasProducer(x)) : this.hasProducer(r)) || Math.abs(rate) > 0.001;
           c.chip.classList.toggle('hidden', !show);
         }
       }
@@ -367,8 +377,8 @@
     },
     hasProducer(r) {
       for (const [, b] of G.Game.bldAt) {
-        const d = G.BUILDINGS[b.t];
-        if (d.output && d.output[r]) return true;
+        const rc = b.rec;
+        if (rc && rc.output[r]) return true;
       }
       return false;
     },
@@ -438,11 +448,15 @@
       const d = G.BUILDINGS[t.id];
       let html = `<h4>${d.name}</h4><p>${d.desc}</p><div class="row">${G.L('Стоимость', 'Cost')}: ${this.costHtml(g.costOf(t.id))}</div>`;
       if (d.near) html += `<div class="row">${G.L('Ставить рядом с', 'Place next to')}: <b>${d.near.map((n) => G.NODES[n].name.toLowerCase()).join(G.L(' или ', ' or '))}</b></div><div class="row dim">${G.L('На один ресурс — одна такая постройка.', 'One such building per resource.')}</div>`;
-      if (d.water) html += `<div class="row">${G.L('Ставить: <b>у воды</b>', 'Place: <b>by the water</b>')}</div>`;
+      if (d.nearB) html += `<div class="row">${G.L('Ставить рядом с', 'Place next to')}: <b>${d.nearB.map((n) => G.BUILDINGS[n].name.toLowerCase()).join(G.L(' или ', ' or '))}</b></div>`;
+      if (d.nearHall) html += `<div class="row">${G.L('Ставить: <b>рядом с главным зданием</b>', 'Place: <b>next to the main building</b>')}</div>`;
+      if (d.water) html += `<div class="row">${G.L('Ставить: <b>у моря</b>', 'Place: <b>by the sea</b>')}</div>`;
       if (t.id === 'road') html += G.L(`<div class="row">Бонус дорог сейчас: <b>+${Math.round(g.roadBonus() * 100)}%</b> к добыче ресурсов рядом с дорогой</div>`, `<div class="row">Road bonus now: <b>+${Math.round(g.roadBonus() * 100)}%</b> to resources next to a road</div>`);
-      if (d.input) {
+      if (d.recipes) {
         const io = (o) => Object.keys(o).map((r) => `${o[r]} ${resIcon(r)}`).join(' ');
-        html += G.L(`<div class="row">Переработка: ${io(d.input)} → ${io(d.output)} за ${d.time} с</div><div class="row dim">Нужен 1 рабочий.</div>`, `<div class="row">Processing: ${io(d.input)} → ${io(d.output)} in ${d.time} s</div><div class="row dim">Needs 1 worker.</div>`);
+        const atName = (a) => (G.NODES[a] ? G.NODES[a].name : G.BUILDINGS[a].name).toLowerCase();
+        html += `<div class="row">${G.L('Переработка', 'Processing')}:</div>` + d.recipes.map((rc) => `<div class="row recipe">${d.recipes.length > 1 ? `${G.L('у', 'by')} ${atName(rc.at)}: ` : ''}${io(rc.input)} → ${io(rc.output)} ${G.L('за', 'in')} ${rc.time} ${G.L('с', 's')}</div>`).join('')
+          + `<div class="row dim">${G.L('Нужен 1 рабочий.', 'Needs 1 worker.')}</div>`;
       }
       if (d.cap) html += G.L(`<div class="row">Жильё: <b>+${g.capOf(t.id)}</b> мест, когда проведена дорога</div>`, `<div class="row">Housing: <b>+${g.capOf(t.id)}</b> places once a road leads here</div>`);
       if (d.syn) html += synBox(d.syn, null);
@@ -536,11 +550,12 @@
 
     upgradeTip() {
       const g = G.Game, lvl = g.s.hallLvl, cur = g.hallDef(), next = G.HALL[lvl];
-      if (!next) return `<h4>${G.roman(lvl)} · ${cur.name}</h4><p>${G.L('Главное здание на высшем уровне.', 'The main building is at its top level.')}</p><div class="row">${G.L('Мест', 'Places')}: <b>${g.capOf('hall')}</b></div>`;
+      if (!next) return `<h4>${G.roman(lvl)} · ${cur.name}</h4><p>${G.L('Главное здание на высшем уровне.', 'The main building is at its top level.')}</p><div class="row">${G.L('Мест', 'Places')}: <b>${g.capOf('hall')}</b></div><div class="row">${G.L('Добыча', 'Gathering')} <b>+${Math.round(G.HALL_BONUS.gather * (lvl - 1) * 100)}%</b> · ${G.L('мастерские', 'workshops')} <b>+${Math.round(G.HALL_BONUS.work * (lvl - 1) * 100)}%</b></div>`;
       const un = g.unlocksAt(lvl + 1).map((t) => G.BUILDINGS[t].name).join(', ');
       return `<h4>${icon('hall' + (lvl + 1), 'big')} ${G.roman(lvl + 1)} · ${next.name}</h4>
         <p>${G.L('Улучшить главное здание', 'Upgrade the main building')}: ${cur.name} → ${next.name}.</p>
         <div class="row">${G.L('Мест', 'Places')}: <b>${cur.cap} → ${next.cap}</b></div>
+        <div class="row">${G.L('Добыча', 'Gathering')}: <b>+${Math.round(G.HALL_BONUS.gather * (lvl - 1) * 100)}% → +${Math.round(G.HALL_BONUS.gather * lvl * 100)}%</b> · ${G.L('мастерские', 'workshops')}: <b>+${Math.round(G.HALL_BONUS.work * (lvl - 1) * 100)}% → +${Math.round(G.HALL_BONUS.work * lvl * 100)}%</b></div>
         ${un ? `<div class="row">${G.L('Откроет', 'Unlocks')}: <b>${un}</b></div>` : ''}
         <div class="row">${G.L('Стоимость', 'Cost')}: ${this.costHtml(g.costOfHall())}</div>`;
     },
@@ -718,7 +733,14 @@
         return head + `<h4>${icon('node_' + n.type, 'big')} ${def.name}</h4>
           <div class="row">${G.L('Добыча', 'Gathering')}: ${resIcon(def.res)} <b>${(on ? g.nodeRate(k) : conn ? def.rate * g.prodMult(def.res) * (1 + g.roadBonus()) : 0).toFixed(2)}${G.L('/с', '/s')}</b></div>
           <div class="row">${G.L('Житель', 'Settler')}: <b>${on ? G.L('работает', 'working') : G.L('нет', 'none')}</b></div>
-          ${(() => { const owner = g.claimedBy(k); const bt = Object.keys(G.BUILDINGS).find((t) => (G.BUILDINGS[t].near || []).includes(n.type)); if (!bt) return ''; return owner >= 0 ? `<div class="row">${G.L('Мастерская', 'Workshop')}: <b>${G.BUILDINGS[g.bldAt.get(owner).t].name.toLowerCase()}</b></div>` : `<div class="row dim">${G.L('Можно поставить', 'Can be built')}: ${G.BUILDINGS[bt].name.toLowerCase()}</div>`; })()}
+          ${(() => {
+            const owner = g.claimedBy(k), bts = Object.keys(G.BUILDINGS).filter((t) => (G.BUILDINGS[t].near || []).includes(n.type));
+            if (!bts.length) return '';
+            const names = bts.map((t) => `<b>${G.BUILDINGS[t].name.toLowerCase()}</b>`).join(G.L(' или ', ' or '));
+            const ic = icon('ic_syn'), eff = G.L(`Добыча больше на ${Math.round(G.NODE_SYN * 100)}%`, `Gathering ${Math.round(G.NODE_SYN * 100)}% higher`);
+            if (owner >= 0 && g.nodeSyn(k)) return `<div class="syn-box"><div class="syn-head">${ic}${G.L('Синергия работает', 'Synergy active')}</div><div class="syn-eff">${eff}</div><div class="syn-how">${G.L('рядом', 'next to')}: <b>${G.BUILDINGS[g.bldAt.get(owner).t].name}</b></div></div>`;
+            return `<div class="syn-box off"><div class="syn-head">${ic}${G.L('Синергии нет', 'No synergy')}</div><div class="syn-how">${owner >= 0 ? G.L('Мастерской рядом нужна дорога', 'The workshop nearby needs a road') : `${G.L('Поставьте рядом', 'Place nearby')} ${names}: ${eff.charAt(0).toLowerCase() + eff.slice(1)}`}</div></div>`;
+          })()}
           <div class="row ${conn ? '' : 'dim'}">${conn ? G.L(`Дорога: <b>+${Math.round(g.roadBonus() * 100)}%</b> к добыче`, `Road: <b>+${Math.round(g.roadBonus() * 100)}%</b> to gathering`) : `<span class="bad">${G.L('Нет дороги — без неё житель ничего не добудет. Проведите дорогу от главного здания.', 'No road: without it the settler gathers nothing. Lead a road from the main building.')}</span>`}</div>
           <div class="hint">${LMB()} — ${G.L('собрать самому', 'gather yourself')}: <b>+${fmtHand(g.gatherAmt(k))}</b> ${resIcon(def.res)}<br>${on ? `${RMB()} — ${G.L('снять жителя', 'remove the settler')}` : g.idle > 0 ? `${RMB()} — ${G.L('поставить жителя', 'place a settler')}` : G.L('Нет свободных жителей', 'No free settlers')}</div>`;
       }
@@ -726,7 +748,9 @@
         const def = G.BUILDINGS[b.t];
         if (b.t === 'hall') {
           return head + `<h4>${icon('hall' + g.s.hallLvl, 'big')} ${g.hallName()} · ${G.roman(g.s.hallLvl)}</h4>
-            <div class="row">${G.L('Мест', 'Places')}: <b>${g.capOf('hall')}</b></div><div class="row dim">${G.L('Улучшается кнопкой слева внизу.', 'Upgrade it with the button at the bottom left.')}</div>`;
+            <div class="row">${G.L('Мест', 'Places')}: <b>${g.capOf('hall')}</b></div>
+            <div class="row">${G.L('Бонус уровня', 'Level bonus')}: ${G.L('добыча', 'gathering')} <b>+${Math.round(G.HALL_BONUS.gather * (g.s.hallLvl - 1) * 100)}%</b>, ${G.L('мастерские', 'workshops')} <b>+${Math.round(G.HALL_BONUS.work * (g.s.hallLvl - 1) * 100)}%</b></div>
+            <div class="row dim">${G.L('Улучшается кнопкой слева внизу.', 'Upgrade it with the button at the bottom left.')}</div>`;
         }
         let body = `<h4>${icon(b.t, 'big')} ${def.name}</h4>`;
         if (!b.on) body += `<div class="row bad">${G.L('Нет дороги к главному зданию — не работает', 'No road to the main building: not working')}</div>`;
@@ -740,15 +764,18 @@
           }
           body += synBox(def.syn, b.on && b.syn ? partner : false);
         }
-        if (def.input) {
+        if (def.recipes) {
           const io = (o) => Object.keys(o).map((r) => `${o[r]} ${resIcon(r)}`).join(' ');
-          const sp = g.bldSpeed(i);
-          body += `<div class="row">${io(def.input)} → ${io(def.output)} ${G.L('за', 'in')} ${(def.time / sp).toFixed(1)} ${G.L('с', 's')}</div>
-            <div class="row">${G.L('Состояние', 'State')}: <b class="${(b.w && b.stalled) || !b.on ? 'bad' : ''}">${!b.on ? G.L('нет дороги', 'no road') : !b.w ? G.L('нет рабочего', 'no worker') : b.stalled ? G.L('не хватает сырья', 'out of materials') : G.L('работает', 'working')}</b></div>
+          const sp = g.bldSpeed(g.anchorOf(i)), rc = b.rec;
+          body += rc ? `<div class="row">${io(rc.input)} → ${io(rc.output)} ${G.L('за', 'in')} ${(rc.time / sp).toFixed(1)} ${G.L('с', 's')}</div>`
+            : `<div class="row bad">${G.L('Рядом нет ничего, из чего делать', 'Nothing nearby to work with')}</div>`;
+          body += `
+            <div class="row">${G.L('Состояние', 'State')}: <b class="${(b.w && b.stalled) || !b.on || !rc ? 'bad' : ''}">${!b.on ? G.L('нет дороги', 'no road') : !rc ? G.L('нет сырья рядом', 'no source nearby') : !b.w ? G.L('нет рабочего', 'no worker') : b.stalled ? G.L('не хватает сырья', 'out of materials') : G.L('работает', 'working')}</b></div>
             <div class="hint">${LMB()} — ${G.L('поработать самому', 'work yourself')}${b.hand > 0 ? ` (${Math.round(b.hand * 100)}%)` : ''}<br>${b.w ? `${RMB()} — ${G.L('снять рабочего', 'remove the worker')}` : g.idle > 0 ? `${RMB()} — ${G.L('поставить рабочего', 'place a worker')}` : G.L('Нет свободных жителей', 'No free settlers')}</div>`;
         }
         if (b.t === 'market') {
-          const m = g.s.market;
+          const ai = g.anchorOf(i), m = g.mkOf(ai), spec = g.marketSpec(ai);
+          if (spec) body += `<div class="row">${G.L('Специализация', 'Specialty')}: ${resIcon(spec)} <b>${G.RES[spec].name}</b></div>`;
           body += `<div class="row">${G.L('Торговец', 'Trader')}: <b>${b.w ? G.L('есть', 'yes') : G.L('нет', 'no')}</b>${m.auto ? ` · ${G.L('авто', 'auto')}: ${resIcon(m.from)} → ${resIcon(m.to)}` : ''}</div>
             <div class="hint">${LMB()} — ${G.L('открыть рынок', 'open the market')}<br>${RMB()} — ${b.w ? G.L('снять торговца', 'remove the trader') : G.L('поставить торговца', 'place a trader')}</div>`;
         }
@@ -947,20 +974,23 @@
     },
     renderMarket(soft) {
       if (this.mkKind === 'pier') return this.renderPier(soft);
-      const g = G.Game, m = g.s.market, box = $('#market .mk-box');
+      const g = G.Game, box = $('#market .mk-box');
       const b = g.bldAt.get(this.marketI);
       if (!b) { this.closeMarket(); return; }
+      const m = g.mkOf(this.marketI), spec = g.marketSpec(this.marketI);
       const amtOf = (a) => (a === 'half' ? Math.floor(g.s.res[m.from] / 2) : a === 'all' ? Math.floor(g.s.res[m.from]) : a);
       const give = Math.min(amtOf(this.mkAmt), Math.floor(g.s.res[m.from]));
-      const rate = g.tradeRate(m.from, m.to);
+      const rate = g.tradeRate(m.from, m.to, this.marketI);
       const get = Math.floor(give * rate);
-      const resBtns = (side) => G.RES_ORDER.map((r) => `<button class="btn small mk-r ${m[side] === r ? 'sel' : ''}" data-side="${side}" data-r="${r}" title="${G.RES[r].name}">${resIcon(r)}<span>${G.fmtShort(g.s.res[r])}</span></button>`).join('');
+      const resBtns = (side) => G.RES_ORDER.map((r) => `<button class="btn small mk-r ${m[side] === r ? 'sel' : ''} ${spec === r ? 'spec' : ''}" data-side="${side}" data-r="${r}" title="${G.RES[r].name}">${resIcon(r)}<span>${G.fmtShort(g.s.res[r])}</span></button>`).join('');
       const per = rate >= 1 ? `1 ${resIcon(m.from)} → ${rate.toFixed(2)} ${resIcon(m.to)}` : `${(1 / rate).toFixed(1)} ${resIcon(m.from)} → 1 ${resIcon(m.to)}`;
-      const sp = g.autoTradeSpeed();
+      const sp = g.autoTradeSpeed(this.marketI);
       const rateTxt = m.from === m.to ? `<span class="bad">${G.L('Выберите разные ресурсы', 'Pick two different resources')}</span>` : per;
       const row = (label, body) => `<div class="mk-row"><div class="mk-lab">${label}</div><div class="mk-val">${body}</div></div>`;
       const html = `
         <div class="up-head"><div><b>${icon('market')} ${G.BUILDINGS.market.name}</b><div class="dim">${G.L('Бартер по курсу добычи · комиссия', 'Barter at the gathering rate · fee')} ${Math.round(g.marketFee() * 100)}%</div></div><button class="btn icon-only small mk-x" aria-label="${G.L('Закрыть', 'Close')}">×</button></div>
+        ${spec ? `<div class="syn-box mk-spec"><div class="syn-head">${icon('ic_syn')}${G.L('Специализация', 'Specialty')}: ${resIcon(spec)} ${G.RES[spec].name}</div><div class="syn-how">${G.L(`Обмен, где есть ${G.RES[spec].name.toLowerCase()}, — без комиссии и на ${Math.round(G.BUILDINGS.market.syn.per * 100)}% выгоднее.`, `Trades with ${G.RES[spec].name.toLowerCase()} are fee-free and ${Math.round(G.BUILDINGS.market.syn.per * 100)}% better.`)}</div></div>`
+          : `<div class="syn-box off"><div class="syn-head">${icon('ic_syn')}${G.L('Без специализации', 'No specialty')}</div><div class="syn-how">${G.L('Поставьте рынок рядом с ресурсом — обмен этого ресурса будет без комиссии и выгоднее.', 'Place the market next to a resource: trading it becomes fee-free and better.')}</div></div>`}
         ${b.on ? '' : `<div class="mk-sec"><div class="bad">${G.L('Нет дороги к главному зданию — рынок закрыт', 'No road to the main building: the market is closed')}</div></div>`}
         <div class="mk-sec">
           ${row(G.L('Отдаю', 'Give'), `<div class="mk-res">${resBtns('from')}</div>`)}
@@ -985,7 +1015,7 @@
       const root = $('#market');
       root.addEventListener('click', (e) => {
         if (e.target === root) { this.closeMarket(); return; }
-        const g = G.Game, m = g.s.market;
+        const g = G.Game, m = g.mkOf(this.marketI);
         const t = e.target.closest('button');
         if (!t) return;
         if (t.classList.contains('mk-x')) { this.closeMarket(); return; }
@@ -1003,7 +1033,7 @@
           G.Audio.tick();
         } else if (t.classList.contains('mk-go')) {
           const amt = this.mkAmt === 'half' ? Math.floor(g.s.res[m.from] / 2) : this.mkAmt === 'all' ? Math.floor(g.s.res[m.from]) : this.mkAmt;
-          const r = g.trade(m.from, m.to, Math.min(amt, Math.floor(g.s.res[m.from])));
+          const r = g.trade(m.from, m.to, Math.min(amt, Math.floor(g.s.res[m.from])), this.marketI);
           if (r.ok) { G.Audio.coin(); this.toast(`${G.L('Обмен', 'Trade')}: −${r.give} ${resIcon(m.from)} +${r.get} ${resIcon(m.to)}`); }
           else { G.Audio.error(); this.toast(r.reason, 'bad'); }
         } else if (t.classList.contains('mk-worker')) {
@@ -1065,9 +1095,9 @@
     voyageReqHtml(chk) {
       const g = G.Game;
       const cells = G.RES_ORDER.map((r) => {
-        const have = Math.floor(g.s.res[r] || 0), ok = have >= chk.need;
+        const need = chk.need[r] || 0, have = Math.floor(g.s.res[r] || 0), ok = have >= need;
         // готовый ресурс — галочка, недостающий — «30/100»
-        return `<span class="${ok ? 'ok' : 'bad'}" title="${G.RES[r].name}">${resIcon(r)}${ok ? '✓' : `<em><b>${have}</b>/${chk.need}</em>`}</span>`;
+        return `<span class="${ok ? 'ok' : 'bad'}" title="${G.RES[r].name}">${resIcon(r)}${ok ? '✓' : `<em><b>${have}</b>/${need}</em>`}</span>`;
       }).join('');
       return `<div class="vreq">${cells}</div>`;
     },
@@ -1077,7 +1107,7 @@
       return `<h4>${G.L('Путешествие', 'Voyage')}</h4>
         <p>${chk.ok
           ? G.L(`Всё готово. Отплыть в поисках нового острова и получить <b>${g.prestigeGain()}</b> ${icon('ic_star')} престижа.`, `All set. Sail off to find a new island and get <b>${g.prestigeGain()}</b> ${icon('ic_star')} prestige.`)
-          : G.L(`Для отплытия нужно по ${chk.need} каждого ресурса. Не хватает: ${left}.`, `To sail you need ${chk.need} of every resource. Missing: ${left}.`)}</p>
+          : G.L(`Для отплытия нужен запас каждого ресурса. Не хватает: ${left}.`, `To sail you need stores of every resource. Missing: ${left}.`)}</p>
         ${this.voyageReqHtml(chk)}`;
     },
     askVoyage(first) {
@@ -1088,10 +1118,10 @@
       if (!chk.ok) {
         this.modal({
           title: first ? G.L('Остров колонизирован!', 'Island colonized!') : G.L('Путешествие', 'Voyage'),
-          sub: G.L(`Для отплытия нужно по ${chk.need} каждого ресурса`, `To sail you need ${chk.need} of every resource`),
+          sub: G.L('Для отплытия нужен запас каждого ресурса', 'To sail you need stores of every resource'),
           html: `<p>${intro} ${G.L('Корабль снаряжают в дорогу: соберите недостающие запасы, и можно отплывать.', 'The ship is being fitted out: gather the missing supplies, then you can sail.')}</p>
             ${this.voyageReqHtml(chk)}
-            <p class="dim">${G.L(`Не хватает ресурсов: ${chk.missing.length}. Последние ${chk.need} каждой еды теперь откладываются для корабля — жители едят их, только если другой еды нет. Кнопка «Путешествие» наверху покажет, сколько осталось.`, `Resources missing: ${chk.missing.length}. The last ${chk.need} of each food are now kept for the ship: settlers eat them only when there is no other food. The Voyage button at the top shows what is left.`)}</p>`,
+            <p class="dim">${G.L(`Не хватает ресурсов: ${chk.missing.length}. Нужная для корабля еда теперь откладывается — жители едят её, только если другой еды нет. Кнопка «Путешествие» наверху покажет, сколько осталось.`, `Resources missing: ${chk.missing.length}. The food the ship needs is now kept aside: settlers eat it only when there is no other food. The Voyage button at the top shows what is left.`)}</p>`,
           buttons: [{ label: G.L('Понятно', 'OK'), primary: true, onClick: later }],
         });
         return;

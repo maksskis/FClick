@@ -587,6 +587,7 @@
       stone: Math.max(3, Math.round((landCount / 220) * mineral)),
       berry: Math.max(4, Math.round(landCount / 220)),
       fish: Math.max(3, Math.round(landCount / 300)),
+      crab: Math.max(2, Math.round(landCount / 380)),
     };
     const prefer = {
       gold: [(i) => walk(i) && adjacentTo(i, T.MOUNTAIN), (i) => tiles[i] === T.HILL, walk],
@@ -594,13 +595,28 @@
       stone: [(i) => tiles[i] === T.HILL, (i) => walk(i) && (tiles[i] === T.SAND || adjacentTo(i, T.MOUNTAIN)), walk],
       berry: [(i) => tiles[i] === T.GRASS, walk],
       fish: [(i) => tiles[i] === T.SHALLOW && adjacentLand(i)],
+      crab: [(i) => tiles[i] === T.SHALLOW && adjacentLand(i)],
     };
-    for (const type of ['gold', 'tree', 'stone', 'berry', 'fish']) {
+    for (const type of ['gold', 'tree', 'stone', 'berry', 'fish', 'crab']) {
       let left = want[type];
       for (const spacing of [5, 3, 1]) {
         for (const pred of prefer[type]) {
           if (left <= 0) break;
           left -= place(allOf(pred), type, left, spacing);
+        }
+      }
+    }
+
+    // платина: редкие жилы у гор. Хотя бы две — не дальше 60% пути до края острова, чтобы до Ратуши было где взять
+    {
+      const maxH = Math.max(...regions.map((r) => r.hops));
+      const lim = Math.max(2, Math.ceil(maxH * 0.6));
+      const ok = (i) => walk(i) && regions[region[i]].hops >= 2 && regions[region[i]].hops <= lim;
+      let left = Math.max(2, Math.round((landCount / 700) * mineral));
+      for (const spacing of [6, 4, 2, 1]) {
+        for (const pred of [(i) => ok(i) && adjacentTo(i, T.MOUNTAIN), (i) => ok(i) && tiles[i] === T.HILL, ok]) {
+          if (left <= 0) break;
+          left -= place(allOf(pred), 'platinum', left, spacing);
         }
       }
     }
@@ -636,9 +652,9 @@
       n.monster = rnd() < G.BAL.caveMonster;
     }
 
-    // место для работника у рыбного места — соседняя клетка суши
+    // место для работника у рыбного места и крабовой отмели — соседняя клетка суши
     for (const n of nodes) {
-      if (n.type !== 'fish') continue;
+      if (n.type !== 'fish' && n.type !== 'crab') continue;
       for (const [dx, dy] of D4) {
         const x = n.x + dx, y = n.y + dy;
         if (inb(x, y) && walk(idx(x, y))) { n.standX = x; n.standY = y; break; }
@@ -653,7 +669,7 @@
     for (const r of regions) {
       const h = Math.max(1, r.hops), sz = 0.7 + Math.min(1, r.land / 30) * 0.6, sup = {};
       // 1 шаг — любая еда; дальше виды выпадают случайно
-      let foods = h <= 1 ? ['food', 'food', 'berries'] : h <= 2 ? ['food', 'food', 'berries', 'fish'] : h <= 3 ? ['food', 'food', 'berries', 'fish', 'smoked'] : ['food', 'berries', 'fish', 'smoked', 'meals'];
+      let foods = h <= 1 ? ['food', 'food', 'berries'] : h <= 2 ? ['food', 'food', 'berries', 'fish'] : h <= 3 ? ['food', 'food', 'berries', 'fish', 'smoked'] : ['food', 'berries', 'fish', 'smoked', 'jam'];
       if (fishHop >= h) foods = foods.filter((f) => f !== 'fish' && f !== 'smoked');
       const fk = foods[Math.floor(rnd() * foods.length)];
       const units = (6 + 5 * h) * sz * (0.8 + rnd() * 0.4);

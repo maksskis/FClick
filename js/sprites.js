@@ -348,20 +348,20 @@
 
   S.pier = [
     '................',
-    '....kkk.........',
-    '....kyk.........',
-    '....kWk.........',
-    '..kkkgkkkkkkkk..',
-    '..kbbbbbbbbbbk..',
-    '..kBBBBBBBBBBk..',
-    '..kbbbbbbbbbbk..',
-    '..kBBBBBBBBBBk..',
-    '..kbbbbbbbbbbk..',
+    '.......kk.......',
+    '......kbbk......',
+    '.....kbbbbk.....',
+    '....kbbbbbbk....',
+    '...kbbbbbbbbk...',
     '..kkkkkkkkkkkk..',
-    '..knk.knk.knk...',
-    '..knk.knk.knk...',
-    '..kkk.kkk.kkk...',
-    '................',
+    '...kppppppppk...',
+    '...kpkkpppppk...',
+    '...kpkukpkkpk...',
+    '...kpkkkpkbpk...',
+    '...kppppkkbpk...',
+    'kkkkkkkkkkkkkkkk',
+    'kbbbbbbbbbbbbbbk',
+    'kBkBkBkBkBkBkBkk',
     '................',
   ];
   // находки
@@ -928,6 +928,178 @@
     '...B....',
     '........',
   ];
+  // ---------- новые ресурсы: платина, крабы, варенье, палочки, балки, колонны, украшения
+  S.ic_platinum = [
+    '..kkkk..',
+    '.kccwck.',
+    'kcwcctsk',
+    'kcctcstk',
+    'kccccsSk',
+    'ktcsctSk',
+    '.kSSSSk.',
+    '..kkkk..',
+  ];
+  S.ic_crabs = [
+    'k.k..k.k',
+    'krk..krk',
+    '.krkkrk.',
+    '.krrrrk.',
+    'krowwork',
+    '.krrrrk.',
+    'k.kRRk.k',
+    '..k..k..',
+  ];
+  S.ic_jam = [
+    '..kkkk..',
+    '.kbbbbk.',
+    '.kkkkkk.',
+    'kcvvvvck',
+    'kcvwvvck',
+    'kcvvvvck',
+    'kcvvvvck',
+    '.kkkkkk.',
+  ];
+  S.ic_sticks = [
+    '........',
+    'kkkkkkk.',
+    'krrwwwwk',
+    'kkkkkkkk',
+    '.kwwwrrk',
+    'kkkkkkkk',
+    'krrwwwwk',
+    'kkkkkkk.',
+  ];
+  S.ic_beams = [
+    '........',
+    '....kkkk',
+    '..kkbbpk',
+    'kkbbbbBk',
+    'kbbbbBBk',
+    'kBBBBBk.',
+    'kkkkkk..',
+    '........',
+  ];
+  S.ic_columns = [
+    'kkkkkkk.',
+    'kwwwwWk.',
+    '.kwWWk..',
+    '.kwWWk..',
+    '.kwWWk..',
+    '.kwWWk..',
+    'kwwwwWk.',
+    'kkkkkkk.',
+  ];
+  S.ic_jewels = [
+    '...kk...',
+    '..kvck..',
+    '.kvvvck.',
+    '..kvvk..',
+    '.kykkyk.',
+    'kyk..kyk',
+    'kyk..kyk',
+    '.kyyyyk.',
+  ];
+  S.ic_goods = [
+    'kkkkkkkk',
+    'kbbbbbbk',
+    'kbkyykbk',
+    'kbyllybk',
+    'kbkyykbk',
+    'kbbbbbbk',
+    'kBBBBBBk',
+    'kkkkkkkk',
+  ];
+  S.node_platinum = [
+    '...........w....',
+    '..........wcw...',
+    '.....kkkkk.w....',
+    '....kddddgk.....',
+    '...kdccddddkk...',
+    '..kddcwcdddgk...',
+    '..kdddcddccdk...',
+    '.kddddddcwcDkkk.',
+    '.kdccddDDDDkdcDk',
+    '.kdcwcDDccDkccDk',
+    '.kDdcDDDccDkdDDk',
+    '..kDDDDDDDkdDDDk',
+    '...kkkkkkkkkkkk.',
+    '................',
+    '................',
+    '................',
+  ];
+  S.node_crab = [
+    '................',
+    '................',
+    '.....uuuuuu.....',
+    '...uu......uu...',
+    '..u..k....k..u..',
+    '....krk..krk....',
+    '.....krkkrk.....',
+    '....kkrrrrkk....',
+    '...krkrwwrkrk...',
+    '....krrrrrrk....',
+    '...kk.kRRk.kk...',
+    '......k..k......',
+    '................',
+    '..u..........u..',
+    '...uu......uu...',
+    '.....uuuuuu.....',
+  ];
+  // ---------- постройки IV уровня
+  S.joinery = [
+    '................',
+    '................',
+    '......kkkk......',
+    '....kkbbbbkk....',
+    '..kkbbbbbbbbkk..',
+    '.kbbbbbbbbbbbbk.',
+    'kkkkkkkkkkkkkkkk',
+    '.kppkppppppkppk.',
+    '.kpPkpkkkkpkpPk.',
+    '.kppkpkbbkpkppk.',
+    '.kpPkpkbbkpkpPk.',
+    '.kppkpkbbkpkppk.',
+    '.kkkkkkkkkkkkkk.',
+    'kbbbbbpkbbbbbbpk',
+    'kkkkkkkkkkkkkkkk',
+    '................',
+  ];
+  S.carver = [
+    '................',
+    '................',
+    '.....kkkkkk.....',
+    '...kkttttttkk...',
+    '..kttssssssttk..',
+    '.ktsssssssssstk.',
+    'kkkkkkkkkkkkkkkk',
+    '.kwwwwwwwwwwwwk.',
+    '.kwkSSSSSSSSkwk.',
+    '.kwkSkkkkkkSkwk.',
+    '.kwkSkddddkSkwk.',
+    '.kwkSkddddkSkwk.',
+    '.kwkSkddddkSkwk.',
+    'kwwwkkkkkkkkwwwk',
+    'kkkkkkkkkkkkkkkk',
+    '................',
+  ];
+  S.jeweler = [
+    '................',
+    '................',
+    '.......kk.......',
+    '......kvck......',
+    '.....kvvvck.....',
+    '......kvvk......',
+    '...kkkkkkkkkk...',
+    '..kggggggggggk..',
+    '.kggggggggggggk.',
+    'kkkkkkkkkkkkkkkk',
+    '.kwwwwwwwwwwwwk.',
+    '.kwkkkkwwkkkkwk.',
+    '.kwkcckwwkyykwk.',
+    '.kwkkkkwwkkkkwk.',
+    '.kkkkkkkkkkkkkk.',
+    '................',
+  ];
   // синергия: золотая искра
   S.ic_syn = [
     '...kk...',
@@ -1065,6 +1237,10 @@
     for (const y of [8, 12, 16, 20]) { R(15, y, 2, 1, 'y'); R(14, y + 1, 1, 1, 'Y'); R(17, y + 1, 1, 1, 'Y'); }
     return c;
   }
+
+  // волки из логова — светло-серые
+  S.wolf = S.beast.map((r) => r.replace(/d/g, 'g'));
+  S.wolf2 = S.beast2.map((r) => r.replace(/d/g, 'g'));
 
   G.initSprites = function () {
     for (const k in S) G.SPR[k] = fromRows(S[k], k.startsWith('ic_') ? 8 : k.startsWith('mk_') ? 7 : 16);

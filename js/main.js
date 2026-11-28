@@ -255,7 +255,7 @@
 
   // ---------- действия по клику на карте
   // всплывающие подсказки и числа ручной работы
-  const NODE_CHIP = { tree: '#9a6a44', stone: '#cfcdc7', gold: '#ffd04a', berry: '#ee5a52', fish: '#6fb0ee' };
+  const NODE_CHIP = { tree: '#9a6a44', stone: '#cfcdc7', gold: '#ffd04a', platinum: '#d8e8f4', berry: '#ee5a52', fish: '#6fb0ee', crab: '#ee5a52' };
   const fmtHand = (a) => (a >= 10 ? String(Math.round(a)) : String(Math.round(a * 10) / 10));
   const handFloat = (x, y, parts) => R.addFloat(x, y, '', { parts, size: 17, color: '#f2f0ea', life: 1.1 });
   const handSparks = (x, y, c) => { for (let k = 0; k < 4; k++) R.sparks.push({ x: x + Math.random() * 8 - 4, y: y + Math.random() * 6 - 3, t: 0, life: 0.35 + Math.random() * 0.3, vy: -12 - Math.random() * 14, c }); };
@@ -373,14 +373,14 @@
       if (b && b.t === 'pier') { G.Audio.tick(); G.UI.openPier(g.anchorOf(i)); return; }
       // пустая земля, дорога или вода — король идёт туда
       if (!b && g.kingGoto(wx, wy)) { G.Audio.tick(); return; }
-      if (b && G.BUILDINGS[b.t].input) {
+      if (b && G.BUILDINGS[b.t].recipes) {
         const a = g.anchorOf(i), r = g.workClick(a);
         if (!r.ok) return r.reason === 'fast' ? slowFloat(wx, wy) : err(r.reason);
         if (r.done) {
           handFloat(x * TS + 8, y * TS - 2, Object.keys(r.out).map((res) => ({ icon: 'ic_' + res, text: '+' + r.out[res] * r.done })));
           G.Audio.coin();
         } else G.Audio.click();
-        handSparks(wx, wy, b.t === 'forge' ? '#ff9a3c' : b.t === 'mine' ? '#ffd04a' : '#f2f0ea');
+        handSparks(wx, wy, b.t === 'forge' ? '#ff9a3c' : b.t === 'mine' ? '#ffd04a' : b.t === 'jeweler' ? '#d8e8f4' : '#f2f0ea');
         return;
       }
       if (b && G.BUILDINGS[b.t].worker) return hintFloat(wx, wy, b.w ? G.L('снять жителя', 'remove the settler') : G.L('поставить жителя', 'place a settler'));

@@ -447,3 +447,5 @@ body[data-tool="hand"] #world { cursor: pointer; }
 .syn-box.off { border-color: #5a5440; background: rgba(242, 209, 107, 0.04); box-shadow: inset 3px 0 0 #5a5440; }
 .syn-box.off .syn-head { color: #b8a76a; }
 .syn-box.off .syn-head img.ic { opacity: 0.55; filter: grayscale(0.6); }
+.btn.mk-r.spec { box-shadow: inset 0 0 0 2px #f2d16b; }
+.mk-spec { margin: 0 0 8px; }

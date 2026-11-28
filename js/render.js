@@ -485,10 +485,20 @@
       }
     },
 
+    // маленькая золотая искра синергии (3×3), слегка мерцает
+    synSpark(ctx, px, py, seed) {
+      ctx.fillStyle = '#0b0b0b'; ctx.fillRect(px - 2, py - 1, 5, 3); ctx.fillRect(px - 1, py - 2, 3, 5);
+      ctx.fillStyle = '#f2d16b'; ctx.fillRect(px - 1, py, 3, 1); ctx.fillRect(px, py - 1, 1, 3);
+      ctx.fillStyle = Math.sin(this.time * 3 + seed) > 0.3 ? '#ffffff' : '#ffcf6e'; ctx.fillRect(px, py, 1, 1);
+    },
     drawWorkFx(ctx, dt) {
       const g = G.Game, w = g.w;
       const face = (x, y) => ctx.drawImage(G.SPR.mk_face, x + 10, y - 2);
       // точки с жителем; без дороги — тусклые и с красным крестиком: добычи нет
+      // синергия точки: её заняла работающая мастерская
+      for (let k = 0; k < w.nodes.length; k++) {
+        if (g.nodeSyn(k) && g.isRevealedTile(w.nodes[k].i)) this.synSpark(ctx, w.nodes[k].x * TS + 13, w.nodes[k].y * TS + 13, k);
+      }
       for (let k = 0; k < g.nodeW.length; k++) {
         if (!g.nodeW[k]) continue;
         const n = w.nodes[k];
@@ -543,13 +553,7 @@
           ctx.fillRect(x + 2, y + 16, Math.max(1, Math.round(12 * Math.min(1, b.hand))), 1);
         }
         // синергия: золотые точки в правом нижнем углу — сколько синергий работает (не больше двух)
-        if (b.on && b.syn) {
-          // золотая искра в правом нижнем углу, слегка мерцает
-          const px = x + sz - 3, py = y + sz - 3;
-          ctx.fillStyle = '#0b0b0b'; ctx.fillRect(px - 3, py - 1, 7, 3); ctx.fillRect(px - 1, py - 3, 3, 7);
-          ctx.fillStyle = '#f2d16b'; ctx.fillRect(px - 2, py, 5, 1); ctx.fillRect(px, py - 2, 1, 5);
-          ctx.fillStyle = Math.sin(this.time * 3 + i) > 0.3 ? '#ffffff' : '#ffcf6e'; ctx.fillRect(px, py, 1, 1);
-        }
+        if (b.on && b.syn) this.synSpark(ctx, x + sz - 3, y + sz - 3, i);
         if (b.w && b.on && !b.stalled && (b.t === 'kitchen' || b.t === 'mine' || b.t === 'sawmill' || b.t === 'mason')) {
           if (Math.random() < dt * 2.5) {
             const sx = b.t === 'kitchen' ? x + 11 : x + 8, sy = b.t === 'kitchen' ? y + 2 : y + 4;
@@ -610,6 +614,8 @@
         if (type === 'tree') return { id: 'axe', f: ph(3), chip: P.b };
         if (type === 'stone') return { id: 'pick', f: ph(3), chip: P.W };
         if (type === 'gold') return { id: 'pick', f: ph(3), c: P.y, chip: P.y };
+        if (type === 'platinum') return { id: 'pick', f: ph(3), c: P.c, chip: P.c };
+        if (type === 'crab') return { id: 'basket', f: ph(1.6) };
         if (type === 'berry') return { id: 'basket', f: ph(2) };
         if (type === 'fish') return { id: 'rod', f: ph(0.8) };
         return { id: 'idle', f: 0 };
@@ -622,6 +628,9 @@
         case 'forge': return { id: 'hammer', f: ph(3.5), chip: P.o };
         case 'mine': return { id: 'pick', f: ph(3), c: P.y, chip: P.y };
         case 'kitchen': return { id: 'stir', f: ph(2) };
+        case 'joinery': return { id: 'saw', f: ph(4) };
+        case 'carver': return { id: 'hammer', f: ph(3), chip: P.W };
+        case 'jeweler': return { id: 'hammer', f: ph(5), chip: P.c };
         case 'smokehouse': return { id: 'carry', f: 2, c: P.o };
         case 'market': return { id: 'carry', f: 2, c: P.P };
       }

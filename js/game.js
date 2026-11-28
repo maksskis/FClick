@@ -5,20 +5,20 @@
   // кто из работников ходит у своей постройки: стражник обходит башню, коптильщик и торговец носят товар
   const WORK_MOVE = { guard: 'patrol', smokehouse: 'shuttle', market: 'shuttle' };
   const SAVE_KEY = 'fclick_save_v2'; // v2: сброс всех сохранений (старое лежит под fclick_save_v1 и больше не читается)
-  const SAVE_V = 6; // v6: броды и косы, разведка только пешком по суше — остров из старой версии не совместим (престиж сохраняется)
+  const SAVE_V = 7; // v7: крабы, платина, новые рецепты и ресурсы — остров из старой версии не совместим (престиж сохраняется)
 
   // --- простая шина событий
   const handlers = {};
   G.on = (n, f) => (handlers[n] = handlers[n] || []).push(f);
   G.emit = (n, d) => (handlers[n] || []).forEach((f) => f(d));
 
-  const RES_SKILL = { wood: 'lumber', stone: 'quarry', gold: 'prospector', berries: 'fishing', fish: 'fishing' };
-  const RES_UP = { wood: 'axes', stone: 'picks', gold: 'sieve', berries: 'baskets', fish: 'nets' };
+  const RES_SKILL = { wood: 'lumber', stone: 'quarry', gold: 'prospector', platinum: 'prospector', berries: 'fishing', fish: 'fishing', crabs: 'fishing' };
+  const RES_UP = { wood: 'axes', stone: 'picks', gold: 'sieve', platinum: 'drills', berries: 'baskets', fish: 'nets', crabs: 'traps' };
   const emptyRes = () => { const r = {}; for (const k of G.RES_ORDER) r[k] = 0; return r; };
-  // в каком порядке жители едят: сначала обеды (они бодрят), потом рыбу и ягоды
-  const EAT_ORDER = ['meals', 'smoked', 'fish', 'berries'];
+  // в каком порядке жители едят: сначала обеды (они бодрят), потом по сытности — до ягод
+  const EAT_ORDER = ['meals', 'sticks', 'smoked', 'jam', 'fish', 'crabs', 'berries'];
   // чем платят за жителя: сначала простой едой, обеды — в последнюю очередь
-  const PAY_ORDER = ['berries', 'fish', 'smoked', 'meals'];
+  const PAY_ORDER = ['berries', 'fish', 'crabs', 'jam', 'smoked', 'sticks', 'meals'];
   // скидка округляется вниз — иначе на дешёвых вещах (10 → 9,2 → 10) её не видно
   const discount = (v, k) => (k < 1 ? Math.max(1, Math.floor(v * k)) : Math.ceil(v));
 
@@ -41,10 +41,15 @@
     autoRate() { return B.kingRate + (this.towerScout || 0) + 0.5 * this.skill('tireless') + G.UPGRADES.spyglass.step * this.up('spyglass'); },
     up(id) { return (this.s && this.s.up && this.s.up[id]) || 0; },
     upPct(id) { const d = G.UPGRADES[id]; return d ? (d.pct / 100) * this.up(id) : 0; },
-    prodMult(res) { return (1 + 0.1 * this.skill('prod')) * (1 + 0.25 * this.skill(RES_SKILL[res])) * (1 + this.upPct(RES_UP[res])); },
+    // каждый уровень главного здания выше первого ускоряет добычу и мастерские
+    hallGather() { return 1 + G.HALL_BONUS.gather * ((this.s.hallLvl || 1) - 1); },
+    hallWork() { return 1 + G.HALL_BONUS.work * ((this.s.hallLvl || 1) - 1); },
+    prodMult(res) { return (1 + 0.1 * this.skill('prod')) * (1 + 0.25 * this.skill(RES_SKILL[res])) * (1 + this.upPct(RES_UP[res])) * this.hallGather(); },
     processMult(type) {
       const hot = type === 'mine' || type === 'forge' ? 1 + this.upPct('bellows') : 1;
-      return (1 + 0.2 * this.skill('masters')) * (1 + this.upPct('carts')) * hot;
+      const fine = G.BUILDINGS[type] && G.BUILDINGS[type].lvl === 4 ? 1 + this.upPct('whetstone') : 1;
+      const cook = type === 'kitchen' || type === 'smokehouse' ? 1 + this.upPct('cookware') : 1;
+      return (1 + 0.2 * this.skill('masters')) * (1 + this.upPct('carts')) * hot * fine * cook * this.hallWork();
     },
     roadBonus() { return B.roadBonus + 0.1 * this.skill('roads') + this.upPct('pavement'); },
     foodPerResident() { return B.foodPerResident * (1 + this.upPct('cellars')) * Math.pow(0.95, this.skill('thrift')); },
@@ -280,6 +285,7 @@
       for (const t of w.hallTiles) s.revealed[w.region[t]] = true;
       s.progress = w.regions.map(() => 0);
       s.bld = [[w.hall, 'hall', 0]];
+      s.mk = {};
       s.roads = [];
       s.nodeW = w.nodes.map(() => 0);
       s.pick = 0;
@@ -365,8 +371,14 @@
         s.prestige = Object.assign(this.freshState().prestige, data.prestige || {});
         s.opts = Object.assign(this.freshState().opts, data.opts || {});
         s.market = Object.assign(this.freshState().market, data.market || {});
-        if (!G.RES_ORDER.includes(s.market.from)) s.market.from = 'wood';
-        if (!G.RES_ORDER.includes(s.market.to)) s.market.to = 'stone';
+        // у каждого рынка свои настройки
+        s.mk = {};
+        for (const i in data.mk || {}) {
+          const c = Object.assign({ from: 'wood', to: 'stone', keep: 50, auto: false }, data.mk[i]);
+          if (!G.RES_ORDER.includes(c.from)) c.from = 'wood';
+          if (!G.RES_ORDER.includes(c.to)) c.to = 'stone';
+          s.mk[i] = c;
+        }
         s.up = Object.assign({}, data.up || {});
         this.s = s;
         const fresh = () => {
@@ -422,7 +434,14 @@
       }
       // постройки работают, только если к ним ведёт дорога от главного здания
       let cap = 0, workers = 0, towers = 0, obelisks = 0;
-      this._front = null; this._reach = null; // дороги и мосты могли открыть путь к новым областям
+      this._front = null; this._reach = null; this._nearCnt = null; // дороги и постройки могли открыть путь к новым областям
+      // какая мастерская заняла какую точку; откуда кузница берёт сырьё; какой у мастерской рецепт
+      this.nodeClaim = new Map();
+      for (const [i, b] of this.bldAt) {
+        if (b.node >= 0) this.nodeClaim.set(b.node, i);
+        b.src = this.srcOf(i, b);
+        b.rec = this.recipeOf(b);
+      }
       for (const [i, b] of this.bldAt) b.on = b.t === 'hall' || this.tilesOf(i, b).some((t) => this.connected(t));
       // синергия: сколько подходящих работающих построек рядом (не больше SYN_MAX)
       let arrive = 0, scout = 0;
@@ -493,7 +512,59 @@
     nodeRate(k) {
       const n = this.w.nodes[k], def = G.NODES[n.type];
       if (!this.connected(n.i)) return 0;
-      return def.rate * this.prodMult(def.res) * (1 + this.roadBonus()) * this.fedMult();
+      return def.rate * this.prodMult(def.res) * (1 + this.roadBonus()) * this.nodeSynMult(k) * this.fedMult();
+    },
+    // точку заняла работающая мастерская — добыча больше
+    nodeSyn(k) { const i = this.nodeClaim ? this.nodeClaim.get(k) : undefined; const b = i !== undefined && this.bldAt.get(i); return !!(b && b.on); },
+    nodeSynMult(k) { return this.nodeSyn(k) ? 1 + G.NODE_SYN : 1; },
+    // рецепт мастерской: по точке, которую она заняла, или по постройке рядом
+    recipeOf(b) {
+      const def = G.BUILDINGS[b.t];
+      if (!def || !def.recipes) return null;
+      if (def.near) return b.node >= 0 && this.w.nodes[b.node] ? G.recipeAt(b.t, this.w.nodes[b.node].type) : null;
+      if (def.nearB) return b.src ? G.recipeAt(b.t, b.src) : null;
+      return def.recipes[0];
+    },
+    // постройка-источник рядом для кузницы, столярни, камнерезни (по порядку рецептов)
+    srcOf(i, b) {
+      const def = G.BUILDINGS[b.t];
+      if (!def.nearB) return null;
+      const near = new Set();
+      const w = this.w, W = w.W, R = G.SYN_RANGE;
+      for (const t of this.tilesOf(i, b)) {
+        const x = t % W, y = (t / W) | 0;
+        for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= w.H) continue;
+          const a = this.anchorOf(ny * W + nx), bb = a !== i && this.bldAt.get(a);
+          if (bb) near.add(bb.t);
+        }
+      }
+      for (const rc of def.recipes) if (near.has(rc.at)) return rc.at;
+      return null;
+    },
+    nearBOk(type, i) {
+      const def = G.BUILDINGS[type];
+      if (!def.nearB) return true;
+      const w = this.w, W = w.W, R = G.SYN_RANGE;
+      for (const t of this.placeTiles(type, i)) {
+        const x = t % W, y = (t / W) | 0;
+        for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= w.H) continue;
+          const bb = this.bldAtTile(ny * W + nx);
+          if (bb && def.nearB.includes(bb.t)) return true;
+        }
+      }
+      return false;
+    },
+    nearHallOk(type, i) {
+      const def = G.BUILDINGS[type], w = this.w, W = w.W;
+      if (!def.nearHall) return true;
+      for (const t of this.placeTiles(type, i)) for (const h of w.hallTiles) {
+        if (Math.max(Math.abs((t % W) - (h % W)), Math.abs(((t / W) | 0) - ((h / W) | 0))) <= def.nearHall) return true;
+      }
+      return false;
     },
 
     bldSpeed(i) {
@@ -525,7 +596,7 @@
       for (const pass of [keep, 0]) {
         for (const r of EAT_ORDER) {
           if (need <= 1e-12) break;
-          const v = G.FOOD_VALUE[r], take = Math.min(Math.max(0, s.res[r] - pass), need / v);
+          const v = G.FOOD_VALUE[r], take = Math.min(Math.max(0, s.res[r] - (pass ? G.VOYAGE_NEED[r] || 0 : 0)), need / v);
           if (take <= 0) continue;
           s.res[r] -= take; need -= take * v;
           if (r === 'meals') mealUnits += take * v;
@@ -556,31 +627,31 @@
       }
       // переработка: только у построек с рабочим и дорогой
       const bCnt = {};
-      for (const [, b] of this.bldAt) if (b.w && b.on && G.BUILDINGS[b.t].input) bCnt[b.t] = (bCnt[b.t] || 0) + 1;
+      for (const [, b] of this.bldAt) if (b.w && b.on && b.rec) bCnt[b.t] = (bCnt[b.t] || 0) + 1;
       for (const [, b] of this.bldAt) {
-        const def = G.BUILDINGS[b.t];
-        if (!def.input) continue;
+        const def = G.BUILDINGS[b.t], rc = b.rec;
+        if (!rc) { b.stalled = false; continue; }
         if (!b.w || !b.on) { b.stalled = false; continue; }
-        const want = (dt / def.time) * this.processMult(b.t) * this.synMult(b) * this.fedMult();
+        const want = (dt / rc.time) * this.processMult(b.t) * this.synMult(b) * this.fedMult();
         let can = want;
-        for (const r in def.input) can = Math.min(can, s.res[r] / def.input[r]);
+        for (const r in rc.input) can = Math.min(can, s.res[r] / rc.input[r]);
         can = Math.max(0, can);
-        for (const r in def.input) { s.res[r] -= def.input[r] * can; this.flow(r, def.name, -def.input[r] * can, bCnt[b.t]); }
-        for (const r in def.output) { s.res[r] += def.output[r] * can; this.flow(r, def.name, def.output[r] * can, bCnt[b.t]); }
+        for (const r in rc.input) { s.res[r] -= rc.input[r] * can; this.flow(r, def.name, -rc.input[r] * can, bCnt[b.t]); }
+        for (const r in rc.output) { s.res[r] += rc.output[r] * can; this.flow(r, def.name, rc.output[r] * can, bCnt[b.t]); }
         b.stalled = can < want * 0.95;
       }
-      // авто-обмен на рынке: излишки сверх порога
-      const mk = s.market;
-      if (mk.auto && mk.from !== mk.to) {
-        const sp = this.autoTradeSpeed();
+      // авто-обмен: каждый рынок с торговцем меняет по своим настройкам излишки сверх порога
+      for (const { i } of this.markets()) {
+        const mk = this.mkOf(i);
+        if (!mk.auto || mk.from === mk.to) continue;
+        const sp = this.autoTradeSpeed(i);
         const give = Math.min(sp * dt, Math.max(0, s.res[mk.from] - mk.keep));
-        if (give > 0) {
-          const get = give * this.tradeRate(mk.from, mk.to);
-          s.res[mk.from] -= give;
-          s.res[mk.to] += get;
-          this.flow(mk.from, G.L('Рынок', 'Market'), -give, 1);
-          this.flow(mk.to, G.L('Рынок', 'Market'), get, 1);
-        }
+        if (give <= 0) continue;
+        const get = give * this.tradeRate(mk.from, mk.to, i);
+        s.res[mk.from] -= give;
+        s.res[mk.to] += get;
+        this.flow(mk.from, G.L('Рынок', 'Market'), -give, 1);
+        this.flow(mk.to, G.L('Рынок', 'Market'), get, 1);
       }
       // очередь прибывающих жителей: по одному
       if (s.queue.length) {
@@ -749,7 +820,7 @@
     handMult() { return 1 + 0.25 * (this.clickPower() - 1); },
     gatherAmt(k) {
       const def = G.NODES[this.w.nodes[k].type];
-      return def.rate * B.gatherSec * this.prodMult(def.res) * this.handMult();
+      return def.rate * B.gatherSec * this.prodMult(def.res) * this.nodeSynMult(k) * this.handMult();
     },
     gatherClick(k) {
       const n = this.w.nodes[k], def = G.NODES[n.type];
@@ -762,24 +833,25 @@
       return { ok: true, res: def.res, amt };
     },
     workClick(i) {
-      const b = this.bldAt.get(i), def = b && G.BUILDINGS[b.t];
-      if (!def || !def.input) return { ok: false, reason: '' };
+      const b = this.bldAt.get(i), def = b && G.BUILDINGS[b.t], rc = b && b.rec;
+      if (!def || !def.recipes) return { ok: false, reason: '' };
+      if (!rc) return { ok: false, reason: G.L('Рядом нет нужного ресурса или мастерской', 'Nothing nearby to work with') };
       // для нового цикла нужно сырьё на весь цикл — его берут, когда цикл готов
-      for (const r in def.input) {
-        if (this.s.res[r] < def.input[r]) return { ok: false, reason: G.L('Не хватает: ', 'Missing: ') + this.missing(def.input) };
+      for (const r in rc.input) {
+        if (this.s.res[r] < rc.input[r]) return { ok: false, reason: G.L('Не хватает: ', 'Missing: ') + this.missing(rc.input) };
       }
       if (this.clickTokens < 1) return { ok: false, reason: 'fast' };
       this.clickTokens -= 1;
       b.hand = (b.hand || 0) + B.workStep * this.processMult(b.t) * this.synMult(b) * this.handMult();
       this.s.stats.gathered = (this.s.stats.gathered || 0) + 1;
       let done = 0;
-      while (b.hand >= 1 && Object.keys(def.input).every((r) => this.s.res[r] >= def.input[r])) {
+      while (b.hand >= 1 && Object.keys(rc.input).every((r) => this.s.res[r] >= rc.input[r])) {
         b.hand -= 1; done++;
-        for (const r in def.input) this.s.res[r] -= def.input[r];
-        for (const r in def.output) this.s.res[r] += def.output[r];
+        for (const r in rc.input) this.s.res[r] -= rc.input[r];
+        for (const r in rc.output) this.s.res[r] += rc.output[r];
       }
       if (b.hand >= 1) b.hand = 0.999;
-      return { ok: true, done, out: def.output, prog: b.hand };
+      return { ok: true, done, out: rc.output, prog: b.hand };
     },
     toggleBuilding(i) {
       const b = this.bldAt.get(i);
@@ -896,7 +968,8 @@
       const m = (1 + 0.7 * d) * (final ? 2 : 1) * (1 + 0.15 * this.skill('spelunk'));
       const table = [['wood', 30, 70], ['stone', 25, 60], ['berries', 25, 60], ['fish', 20, 50], ['gold', 8, 20], ['planks', 6, 16], ['blocks', 6, 16]];
       if (d >= 1) table.push(['ingots', 2, 6], ['smoked', 5, 14]);
-      if (d >= 3) table.push(['tools', 1, 4], ['meals', 4, 10]);
+      if (d >= 2) table.push(['crabs', 15, 40], ['jam', 4, 10]);
+      if (d >= 3) table.push(['tools', 1, 4], ['sticks', 3, 8], ['platinum', 2, 5]);
       const loot = {};
       for (let n = 0; n < (final ? 3 : 2); n++) {
         const [r, a, b] = table.splice(Math.floor(Math.random() * table.length), 1)[0];
@@ -923,8 +996,8 @@
     lootFor(k, big) {
       const h = this.nodeHops(k), m = (1 + 0.45 * h) * (1 + 0.25 * this.s.prestige.islands) * (big ? 2.5 : 1);
       const table = [['wood', 25, 50], ['stone', 20, 40], ['berries', 20, 40], ['fish', 15, 35], ['gold', 6, 14], ['planks', 6, 14], ['blocks', 5, 12]];
-      if (h >= 3) table.push(['ingots', 2, 5], ['smoked', 5, 12], ['meals', 3, 8]);
-      if (h >= 4) table.push(['tools', 1, 3]);
+      if (h >= 3) table.push(['ingots', 2, 5], ['smoked', 5, 12], ['jam', 4, 10], ['crabs', 12, 30]);
+      if (h >= 4) table.push(['tools', 1, 3], ['platinum', 1, 4], ['sticks', 2, 6]);
       const loot = {};
       for (let n = 0; n < (big ? 4 : 3); n++) {
         const [r, a, b] = table.splice(Math.floor(Math.random() * table.length), 1)[0];
@@ -1213,7 +1286,7 @@
       let dead = 0;
       const die = 0.08 * Math.pow(0.95, this.skill('mariners'));
       for (const j of crewJobs) { if (Math.random() < die) { lose(j); dead++; } else this.releasePerson(j); }
-      const per = { wood: 15, stone: 12, gold: 5, berries: 15, fish: 15, smoked: 5, meals: 4, planks: 6, blocks: 5, ingots: 2, tools: 1.5 };
+      const per = { wood: 15, stone: 12, gold: 5, platinum: 0.8, berries: 15, fish: 15, crabs: 12, jam: 5, smoked: 5, sticks: 3, meals: 2, planks: 6, blocks: 5, ingots: 2, tools: 1.5, beams: 0.5, columns: 0.5, jewels: 0.2 };
       const pool = G.RES_ORDER.slice(), loot = {};
       const pb = this.bldAt.get(sh.i);
       const m = sh.crew * (1 + 0.15 * this.skill('mariners')) * (1 + 0.25 * s.prestige.islands) * (1 + G.BUILDINGS.pier.syn.per * ((pb && pb.syn) || 0));
@@ -1228,36 +1301,60 @@
 
     // ---------- рынок: бартер по трудозатратам (сколько секунд работы стоит единица у вас)
     valueOf(r) {
-      const raw = { wood: 'tree', stone: 'stone', gold: 'gold', berries: 'berry', fish: 'fish' };
+      const raw = { wood: 'tree', stone: 'stone', gold: 'gold', platinum: 'platinum', berries: 'berry', fish: 'fish', crabs: 'crab' };
       if (raw[r]) return 1 / (G.NODES[raw[r]].rate * this.prodMult(r));
-      const t = Object.keys(G.BUILDINGS).find((k) => G.BUILDINGS[k].output && G.BUILDINGS[k].output[r]);
-      const def = G.BUILDINGS[t];
-      let v = def.time / this.processMult(t);
-      for (const x in def.input) v += def.input[x] * this.valueOf(x);
-      return v / def.output[r];
+      // первый рецепт, который делает этот ресурс
+      for (const t of G.BUILD_ORDER) {
+        const rc = (G.BUILDINGS[t].recipes || []).find((x) => x.output[r]);
+        if (!rc) continue;
+        let v = rc.time / this.processMult(t);
+        for (const x in rc.input) v += rc.input[x] * this.valueOf(x);
+        return v / rc.output[r];
+      }
+      return 1;
     },
-    tradeRate(from, to) { return (this.valueOf(from) / this.valueOf(to)) * (1 - this.marketFee()); },
+    // настройки рынка i (у каждого свои)
+    mkOf(i) {
+      const s = this.s;
+      s.mk = s.mk || {};
+      return s.mk[i] || (s.mk[i] = { from: 'wood', to: 'stone', keep: 50, auto: false });
+    },
+    // специализация рынка: ресурс точки рядом — его обмен без комиссии и выгоднее
+    marketSpec(i) {
+      const b = this.bldAt.get(i);
+      if (!b || b.t !== 'market') return null;
+      const t = this.synPartners('market', this.tilesOf(i, b), i)[0];
+      const k = t === undefined ? -1 : this.w.nodeAt[t];
+      return k >= 0 ? G.NODES[this.w.nodes[k].type].res : null;
+    },
+    tradeRate(from, to, i) {
+      const base = this.valueOf(from) / this.valueOf(to);
+      const sp = i === undefined ? null : this.marketSpec(i);
+      if (sp && (sp === from || sp === to)) return base * (1 + G.BUILDINGS.market.syn.per);
+      return base * (1 - this.marketFee());
+    },
     markets() {
       const list = [];
       for (const [i, b] of this.bldAt) if (b.t === 'market') list.push({ i, b });
       return list;
     },
     marketOpen() { return this.markets().some((m) => m.b.on); },
-    trade(from, to, give) {
+    trade(from, to, give, i) {
       give = Math.floor(give);
       if (from === to) return { ok: false, reason: G.L('Выберите разные ресурсы', 'Pick two different resources') };
-      if (!this.marketOpen()) return { ok: false, reason: G.L('Нет рынка с дорогой к главному зданию', 'No market with a road to the main building') };
+      const mb = i === undefined ? null : this.bldAt.get(i);
+      if (i === undefined ? !this.marketOpen() : !(mb && mb.on)) return { ok: false, reason: G.L('Нет дороги к главному зданию — рынок закрыт', 'No road to the main building: the market is closed') };
       if (give <= 0 || this.s.res[from] < give) return { ok: false, reason: G.L('Не хватает: ', 'Missing: ') + G.RES[from].name.toLowerCase() };
-      const get = Math.floor(give * this.tradeRate(from, to));
+      const get = Math.floor(give * this.tradeRate(from, to, i));
       if (get < 1) return { ok: false, reason: G.L('Слишком мало для обмена', 'Too little to trade') };
       this.pay({ [from]: give });
       this.s.res[to] += get;
       return { ok: true, give, get };
     },
-    autoTradeSpeed() {
-      let n = 0;
-      for (const m of this.markets()) if (m.b.on && m.b.w) n += 1 + G.BUILDINGS.market.syn.per * (m.b.syn || 0);
-      return (B.marketSpeed * n * this.fedMult()) / this.valueOf(this.s.market.from);
+    autoTradeSpeed(i) {
+      const b = this.bldAt.get(i);
+      if (!b || !b.on || !b.w) return 0;
+      return (B.marketSpeed * (1 + this.upPct('scales')) * this.fedMult()) / this.valueOf(this.mkOf(i).from);
     },
 
     // ---------- мастерская ↔ ресурс: у каждого ресурса не больше одной мастерской
@@ -1352,6 +1449,11 @@
       if (def.water && !this.nearWater(i, def.pier)) return { ok: false, reason: def.pier ? G.L('Нужно ставить у моря', 'Must be placed by the sea') : G.L('Нужно ставить у воды', 'Must be placed by the water') };
       const need = G.BUILDINGS[type].lvl || 1;
       if (need > this.s.hallLvl) return { ok: false, reason: G.L(`Нужно главное здание ${G.roman(need)}: ${G.HALL[need - 1].name}`, `Needs main building ${G.roman(need)}: ${G.HALL[need - 1].name}`) };
+      if (def.nearB && !this.nearBOk(type, i)) {
+        const need = def.nearB.map((t) => G.BUILDINGS[t].name.toLowerCase()).join(G.L(' или ', ' or '));
+        return { ok: false, reason: G.L('Нужно рядом (2 клетки): ', 'Needs nearby (2 tiles): ') + need };
+      }
+      if (def.nearHall && !this.nearHallOk(type, i)) return { ok: false, reason: G.L('Ставится рядом с главным зданием', 'Must stand next to the main building') };
       if (G.BUILDINGS[type].near && this.freeNodeFor(type, i) < 0) {
         const def = G.BUILDINGS[type];
         if (this.nearOk(type, i)) {
@@ -1477,6 +1579,7 @@
       if (cap && this.cap - cap < this.s.pop) return { ok: false, reason: G.L('Здесь живут жители — им некуда уйти', 'Settlers live here and have nowhere to go') };
       if (b.t === 'pier' && this.shipAt(i)) return { ok: false, reason: G.L('Корабль в плавании — дождитесь его', 'The ship is at sea: wait for it') };
       if (b.w) this.releasePerson({ kind: 'bld', i });
+      if (this.s.mk) delete this.s.mk[i];
       const tiles = this.tilesOf(i, b);
       for (const t of tiles) this.big.delete(t);
       this.bldAt.delete(i);
@@ -1553,12 +1656,12 @@
     },
 
     // запас для корабля: после колонизации по столько каждой еды не едят, пока есть другая
-    shipKeep() { return this.s.colonized && this.s.phase === 'play' ? B.voyageNeed : 0; },
+    shipKeep() { return this.s.colonized && this.s.phase === 'play' ? 1 : 0; },
 
     // отплыть можно, когда весь остров открыт и есть по 100 каждого ресурса
     voyageCheck() {
-      const need = B.voyageNeed;
-      const missing = G.RES_ORDER.filter((r) => (this.s.res[r] || 0) < need);
+      const need = G.VOYAGE_NEED;
+      const missing = G.RES_ORDER.filter((r) => (this.s.res[r] || 0) < (need[r] || 0));
       return { ok: !!this.s.colonized && !missing.length, colonized: !!this.s.colonized, missing, need };
     },
 
@@ -1590,7 +1693,7 @@
       const w = this.w, T = G.TILE;
       if (job.kind === 'node') {
         const n = w.nodes[job.k];
-        if (n.type === 'fish' && n.standX !== undefined) {
+        if ((n.type === 'fish' || n.type === 'crab') && n.standX !== undefined) {
           return { x: n.standX * T + 8, y: n.standY * T + 7, flip: n.standX > n.x };
         }
         return { x: n.x * T + 2, y: n.y * T + 8, flip: false };
