@@ -54,6 +54,11 @@
   // партнёр синергии — постройка или ресурс
   const synName = (n) => (G.BUILDINGS[n] ? G.BUILDINGS[n].name : G.NODES[n] ? G.NODES[n].name : n);
   const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  // управление: левый клик — сам, правый (на телефоне — удержание) — жители
+  const touchUI = () => G.UI && G.UI.lastPointer === 'touch';
+  const LMB = () => (touchUI() ? G.L('Тап', 'Tap') : G.L('Клик', 'Click'));
+  const RMB = () => (touchUI() ? G.L('Удерживайте', 'Hold') : G.L('Правый клик', 'Right-click'));
+  const fmtHand = (a) => (a >= 10 ? String(Math.round(a)) : String(Math.round(a * 10) / 10));
   // плашка синергии: partner === null — описание постройки, строка — синергия работает (с кем), false — нет синергии
   const synBox = (sy, partner) => {
     const names = sy.with.map((n) => `<b>${synName(n)}</b>`).join(G.L(' или ', ' or '));
@@ -74,9 +79,11 @@
     { id: 'scout', when: (g) => !g.s.paid.some(Boolean) && g.revealedCount() <= 1, done: (g) => g.s.paid.some(Boolean),
       ru: 'Кликните по туману со знаком «?» рядом с лагерем — король снарядит разведку. Она стоит еды.', en: 'Click the fog with a «?» next to the camp: the king will set out to scout. It costs food.' },
     { id: 'berry', when: (g) => nodeOf(g, 'berry') && !worked(g, 'berry'), done: (g) => worked(g, 'berry'),
-      ru: 'Поставьте жителя на ягодный куст — кликните по нему левой кнопкой.', en: 'Put a settler on a berry bush: left-click it.' },
+      ru: 'Поставьте жителя на ягодный куст — кликните по нему правой кнопкой (на телефоне — удерживайте палец). Левый клик — собрать ягоды самому.', en: 'Put a settler on a berry bush: right-click it (on a phone, hold your finger). A left click gathers berries yourself.' },
     { id: 'tree', when: (g) => g.s.tips.berry && nodeOf(g, 'tree') && !worked(g, 'tree'), done: (g) => worked(g, 'tree'),
       ru: 'Дерево нужно для домов и разведки: поставьте жителя на рощу.', en: 'Wood is needed for houses and scouting: put a settler on a grove.' },
+    { id: 'gather', when: (g) => g.s.tips.berry && !(g.s.stats.gathered > 0), done: (g) => g.s.stats.gathered > 0,
+      ru: 'Работайте и сами: левый клик по ресурсу собирает его, по мастерской — ускоряет её работу. Правый клик ставит жителей.', en: 'Work yourself too: a left click on a resource gathers it, on a workshop it speeds up the work. A right click places settlers.' },
     { id: 'noderoad', when: (g) => g.w.nodes.some((n, k) => g.nodeW[k] && !g.connected(n.i)), done: (g) => g.w.nodes.some((n, k) => g.nodeW[k] && g.connected(n.i)),
       ru: 'Житель стоит, но ничего не добывает: проведите дорогу от главного здания к ресурсу (клавиша 2).', en: 'The settler gathers nothing: lead a road from the main building to the resource (key 2).' },
     { id: 'house', when: (g) => g.s.pop + g.s.queue.length >= g.cap && !g.countOf('house'), done: (g) => g.countOf('house') > 0,
@@ -98,7 +105,7 @@
     { id: 'beast', when: (g) => g.beasts.length > 0, done: (g) => (g.s.stats.beasts || 0) > 0,
       ru: 'Зверь напал на жителей! Кликните по нему — король прибежит и сразит его одним ударом.', en: 'A beast attacks your settlers! Click it and the king will run over and slay it with one blow.' },
     { id: 'guardw', when: (g) => [...g.bldAt.values()].some((b) => b.t === 'guard' && b.on && !b.w), done: (g) => g.guards().length > 0,
-      ru: 'Башня пустует: кликните по ней, чтобы поставить стражника. Без жителя она не защищает.', en: 'The tower is empty: click it to place a guard. Without a settler it protects nobody.' },
+      ru: 'Башня пустует: кликните по ней правой кнопкой (на телефоне — удерживайте), чтобы поставить стражника. Без жителя она не защищает.', en: 'The tower is empty: right-click it (on a phone, hold) to place a guard. Without a settler it protects nobody.' },
     { id: 'syn', when: (g) => g.countOf('house') >= 1 && g.s.pop >= 6, done: anySyn,
       ru: 'Синергия: мастерская рядом со своим ресурсом работает быстрее — лесопилка у рощи, каменотёс у глыбы, кухня у ягодника. Дом рядом с домом ускоряет приход жителей. Золотая искра на постройке — синергия работает.', en: 'Synergy: a workshop next to its resource works faster: a sawmill by a grove, a stonecutter by a boulder, a kitchen by a berry bush. A house next to a house speeds up arrivals. A gold sparkle on a building means its synergy works.' },
     { id: 'workshop', when: (g) => g.s.hallLvl >= 2 && !WORKSHOPS.some((t) => g.countOf(t)), done: (g) => WORKSHOPS.some((t) => g.countOf(t)),
@@ -702,7 +709,7 @@
           <p>${def.desc}</p>
           <div class="row">${G.L('Опасность: <b>неизвестна</b> — каждый спуск как повезёт', 'Danger: <b>unknown</b>, every descent is a gamble')}</div>
           <div class="row">${G.L(`Поход: ${g.caveTime(k)} с. Чем глубже, тем богаче добыча.`, `Trip: ${g.caveTime(k)} s. The deeper, the richer the loot.`)}</div>
-          <div class="hint">${e ? G.L(`Житель внутри: ещё ${Math.ceil(e.t)} с`, `A settler is inside: ${Math.ceil(e.t)} s left`) : g.idle > 0 ? G.L('Клик — отправить жителя', 'Click to send a settler') : G.L('Нет свободных жителей', 'No free settlers')}</div>`;
+          <div class="hint">${e ? G.L(`Житель внутри: ещё ${Math.ceil(e.t)} с`, `A settler is inside: ${Math.ceil(e.t)} s left`) : g.idle > 0 ? `${RMB()} — ${G.L('отправить жителя', 'send a settler')}` : G.L('Нет свободных жителей', 'No free settlers')}</div>`;
       }
       if (k >= 0) {
         const n = w.nodes[k], def = G.NODES[n.type];
@@ -713,7 +720,7 @@
           <div class="row">${G.L('Житель', 'Settler')}: <b>${on ? G.L('работает', 'working') : G.L('нет', 'none')}</b></div>
           ${(() => { const owner = g.claimedBy(k); const bt = Object.keys(G.BUILDINGS).find((t) => (G.BUILDINGS[t].near || []).includes(n.type)); if (!bt) return ''; return owner >= 0 ? `<div class="row">${G.L('Мастерская', 'Workshop')}: <b>${G.BUILDINGS[g.bldAt.get(owner).t].name.toLowerCase()}</b></div>` : `<div class="row dim">${G.L('Можно поставить', 'Can be built')}: ${G.BUILDINGS[bt].name.toLowerCase()}</div>`; })()}
           <div class="row ${conn ? '' : 'dim'}">${conn ? G.L(`Дорога: <b>+${Math.round(g.roadBonus() * 100)}%</b> к добыче`, `Road: <b>+${Math.round(g.roadBonus() * 100)}%</b> to gathering`) : `<span class="bad">${G.L('Нет дороги — без неё житель ничего не добудет. Проведите дорогу от главного здания.', 'No road: without it the settler gathers nothing. Lead a road from the main building.')}</span>`}</div>
-          <div class="hint">${on ? G.L('Клик — снять жителя', 'Click to remove the settler') : g.idle > 0 ? G.L('Клик — поставить жителя', 'Click to place a settler') : G.L('Нет свободных жителей', 'No free settlers')}</div>`;
+          <div class="hint">${LMB()} — ${G.L('собрать самому', 'gather yourself')}: <b>+${fmtHand(g.gatherAmt(k))}</b> ${resIcon(def.res)}<br>${on ? `${RMB()} — ${G.L('снять жителя', 'remove the settler')}` : g.idle > 0 ? `${RMB()} — ${G.L('поставить жителя', 'place a settler')}` : G.L('Нет свободных жителей', 'No free settlers')}</div>`;
       }
       if (b) {
         const def = G.BUILDINGS[b.t];
@@ -738,12 +745,12 @@
           const sp = g.bldSpeed(i);
           body += `<div class="row">${io(def.input)} → ${io(def.output)} ${G.L('за', 'in')} ${(def.time / sp).toFixed(1)} ${G.L('с', 's')}</div>
             <div class="row">${G.L('Состояние', 'State')}: <b class="${(b.w && b.stalled) || !b.on ? 'bad' : ''}">${!b.on ? G.L('нет дороги', 'no road') : !b.w ? G.L('нет рабочего', 'no worker') : b.stalled ? G.L('не хватает сырья', 'out of materials') : G.L('работает', 'working')}</b></div>
-            <div class="hint">${b.w ? G.L('Клик — снять рабочего', 'Click to remove the worker') : g.idle > 0 ? G.L('Клик — поставить рабочего', 'Click to place a worker') : G.L('Нет свободных жителей', 'No free settlers')}</div>`;
+            <div class="hint">${LMB()} — ${G.L('поработать самому', 'work yourself')}${b.hand > 0 ? ` (${Math.round(b.hand * 100)}%)` : ''}<br>${b.w ? `${RMB()} — ${G.L('снять рабочего', 'remove the worker')}` : g.idle > 0 ? `${RMB()} — ${G.L('поставить рабочего', 'place a worker')}` : G.L('Нет свободных жителей', 'No free settlers')}</div>`;
         }
         if (b.t === 'market') {
           const m = g.s.market;
           body += `<div class="row">${G.L('Торговец', 'Trader')}: <b>${b.w ? G.L('есть', 'yes') : G.L('нет', 'no')}</b>${m.auto ? ` · ${G.L('авто', 'auto')}: ${resIcon(m.from)} → ${resIcon(m.to)}` : ''}</div>
-            <div class="hint">${G.L('Клик — открыть рынок', 'Click to open the market')}</div>`;
+            <div class="hint">${LMB()} — ${G.L('открыть рынок', 'open the market')}<br>${RMB()} — ${b.w ? G.L('снять торговца', 'remove the trader') : G.L('поставить торговца', 'place a trader')}</div>`;
         }
         if (b.t === 'pier') {
           const sh = g.shipAt(i);
@@ -755,7 +762,7 @@
           const R = g.guardRadius(b);
           body += b.w ? `<div class="row">${G.L(`Стражник на посту: защищает жителей в радиусе ${R} ${G.plural(R, 'клетки', 'клеток', 'клеток')}`, `A guard is on duty: protects settlers within ${R} tiles`)}</div>`
             : `<div class="row bad">${G.L('Нет стражника — башня не защищает', 'No guard: the tower protects nobody')}</div>`;
-          body += `<div class="hint">${b.w ? G.L('Клик — снять стражника', 'Click to remove the guard') : g.idle > 0 ? G.L('Клик — поставить жителя', 'Click to place a settler') : G.L('Нет свободных жителей', 'No free settlers')}</div>`;
+          body += `<div class="hint">${b.w ? `${RMB()} — ${G.L('снять стражника', 'remove the guard')}` : g.idle > 0 ? `${RMB()} — ${G.L('поставить жителя', 'place a settler')}` : G.L('Нет свободных жителей', 'No free settlers')}</div>`;
         }
         if (b.t === 'tower') body += `<div class="row">${G.L('Помогает королю', 'Helps the king')}: +${def.autoclick + (b.on ? (b.syn || 0) * def.syn.per : 0)} ${G.L('с разведки в секунду', 's of scouting per second')}</div>`;
         if (b.t === 'obelisk') body += `<div class="row">+${Math.round(g.obeliskBonus() * 100)}% ${G.L('престижа при отплытии', 'prestige when you sail')}</div>`;

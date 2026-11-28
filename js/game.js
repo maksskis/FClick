@@ -745,6 +745,42 @@
       return { ok: true, on: true };
     },
 
+    // ---------- сам: левый клик по ресурсу — собрать, по мастерской — поработать (общий лимит кликов с разведкой)
+    handMult() { return 1 + 0.25 * (this.clickPower() - 1); },
+    gatherAmt(k) {
+      const def = G.NODES[this.w.nodes[k].type];
+      return def.rate * B.gatherSec * this.prodMult(def.res) * this.handMult();
+    },
+    gatherClick(k) {
+      const n = this.w.nodes[k], def = G.NODES[n.type];
+      if (!def.res || def.find || n.type === 'cave') return { ok: false, reason: '' };
+      if (this.clickTokens < 1) return { ok: false, reason: 'fast' };
+      this.clickTokens -= 1;
+      const amt = this.gatherAmt(k);
+      this.s.res[def.res] += amt;
+      this.s.stats.gathered = (this.s.stats.gathered || 0) + 1;
+      return { ok: true, res: def.res, amt };
+    },
+    workClick(i) {
+      const b = this.bldAt.get(i), def = b && G.BUILDINGS[b.t];
+      if (!def || !def.input) return { ok: false, reason: '' };
+      // для нового цикла нужно сырьё на весь цикл — его берут, когда цикл готов
+      for (const r in def.input) {
+        if (this.s.res[r] < def.input[r]) return { ok: false, reason: G.L('Не хватает: ', 'Missing: ') + this.missing(def.input) };
+      }
+      if (this.clickTokens < 1) return { ok: false, reason: 'fast' };
+      this.clickTokens -= 1;
+      b.hand = (b.hand || 0) + B.workStep * this.processMult(b.t) * this.synMult(b) * this.handMult();
+      this.s.stats.gathered = (this.s.stats.gathered || 0) + 1;
+      let done = 0;
+      while (b.hand >= 1 && Object.keys(def.input).every((r) => this.s.res[r] >= def.input[r])) {
+        b.hand -= 1; done++;
+        for (const r in def.input) this.s.res[r] -= def.input[r];
+        for (const r in def.output) this.s.res[r] += def.output[r];
+      }
+      if (b.hand >= 1) b.hand = 0.999;
+      return { ok: true, done, out: def.output, prog: b.hand };
+    },
     toggleBuilding(i) {
       const b = this.bldAt.get(i);
       if (!b || !G.BUILDINGS[b.t].worker) return { ok: false, reason: '' };

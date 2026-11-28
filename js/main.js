@@ -254,6 +254,51 @@
   }
 
   // ---------- действия по клику на карте
+  // всплывающие подсказки и числа ручной работы
+  const NODE_CHIP = { tree: '#9a6a44', stone: '#cfcdc7', gold: '#ffd04a', berry: '#ee5a52', fish: '#6fb0ee' };
+  const fmtHand = (a) => (a >= 10 ? String(Math.round(a)) : String(Math.round(a * 10) / 10));
+  const handFloat = (x, y, parts) => R.addFloat(x, y, '', { parts, size: 17, color: '#f2f0ea', life: 1.1 });
+  const handSparks = (x, y, c) => { for (let k = 0; k < 4; k++) R.sparks.push({ x: x + Math.random() * 8 - 4, y: y + Math.random() * 6 - 3, t: 0, life: 0.35 + Math.random() * 0.3, vy: -12 - Math.random() * 14, c }); };
+  const touchMode = () => G.UI.lastPointer === 'touch';
+  const hintFloat = (x, y, what) => {
+    R.addFloat(x, y, (touchMode() ? G.L('Удерживайте — ', 'Hold to ') : G.L('Правый клик — ', 'Right-click to ')) + what, { color: '#bdbab2', size: 13, life: 1.6 });
+    G.Audio.tick();
+  };
+  const slowFloat = (x, y) => {
+    if (performance.now() - (clickTile.slowAt || 0) > 700) {
+      clickTile.slowAt = performance.now();
+      R.addFloat(x, y, G.L('Не так быстро!', 'Not so fast!'), { color: '#9a9893', size: 13, life: 0.8 });
+    }
+  };
+  // правый клик рукой (на телефоне — долгое нажатие): поставить или снять жителя на ресурсе, в постройке, отправить в катакомбы
+  function assignTile(x, y, cx, cy) {
+    const g = G.Game, w = g.w;
+    if (x < 0 || y < 0 || x >= w.W || y >= w.H) return false;
+    const i = y * w.W + x;
+    if (!g.isRevealedTile(i)) return false;
+    const [wx, wy] = R.screenToWorld(cx, cy);
+    const err = (msg) => { R.addFloat(wx, wy, msg, { color: '#ee7a72', size: 16, life: 1.8 }); G.Audio.error(); };
+    const k = w.nodeAt[i];
+    if (k >= 0) {
+      if (G.NODES[w.nodes[k].type].find) { const r = g.toggleNode(k); if (!r.ok) err(r.reason); return true; }
+      const r = g.toggleNode(k);
+      if (!r.ok) { err(r.reason); return true; }
+      const label = w.nodes[k].type === 'cave' ? G.L('ушёл в катакомбы', 'went into the catacombs') : r.on ? G.L('на работе', 'at work') : G.L('свободен', 'free');
+      R.addFloat(x * TS + 8, y * TS - 2, '', { parts: [{ icon: 'ic_person', text: (r.on ? '+ ' : '− ') + label }], size: 18, color: r.on ? '#f2f0ea' : '#bdbab2', life: 1.4 });
+      r.on ? G.Audio.assign() : G.Audio.unassign();
+      return true;
+    }
+    const b = g.bldAtTile(i);
+    if (b && G.BUILDINGS[b.t].worker) {
+      const r = g.toggleBuilding(g.anchorOf(i));
+      if (!r.ok) { err(r.reason); return true; }
+      R.addFloat(x * TS + 8, y * TS - 2, '', { parts: [{ icon: 'ic_person', text: r.on ? G.L('+ на работе', '+ at work') : G.L('− свободен', '− free') }], size: 18, color: r.on ? '#f2f0ea' : '#bdbab2', life: 1.4 });
+      r.on ? G.Audio.assign() : G.Audio.unassign();
+      return true;
+    }
+    return false;
+  }
+
   function clickTile(x, y, cx, cy) {
     const g = G.Game, w = g.w;
     if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
@@ -310,14 +355,17 @@
     const tool = R.tool;
     const err = (msg) => { R.addFloat(wx, wy, msg, { color: '#ee7a72', size: 16, life: 1.8 }); G.Audio.error(); };
     if (tool === 'hand') {
+      // левый клик: собрать ресурс самому, поработать в мастерской, открыть находку, рынок или причал
       const k = w.nodeAt[i];
       if (k >= 0) {
-        const r = g.toggleNode(k);
-        if (!r.ok) return err(r.reason);
-        if (r.find) return;
-        const label = w.nodes[k].type === 'cave' ? G.L('ушёл в катакомбы', 'went into the catacombs') : r.on ? G.L('на работе', 'at work') : G.L('свободен', 'free');
-        R.addFloat(x * TS + 8, y * TS - 2, '', { parts: [{ icon: 'ic_person', text: (r.on ? '+ ' : '− ') + label }], size: 18, color: r.on ? '#f2f0ea' : '#bdbab2', life: 1.4 });
-        r.on ? G.Audio.assign() : G.Audio.unassign();
+        const type = w.nodes[k].type;
+        if (G.NODES[type].find) { const r = g.toggleNode(k); if (!r.ok) err(r.reason); return; }
+        if (type === 'cave') return hintFloat(wx, wy, G.L('отправить жителя', 'send a settler'));
+        const r = g.gatherClick(k);
+        if (!r.ok) return r.reason === 'fast' ? slowFloat(wx, wy) : undefined;
+        handFloat(x * TS + 8, y * TS - 2, [{ icon: 'ic_' + r.res, text: '+' + fmtHand(r.amt) }]);
+        handSparks(wx, wy, NODE_CHIP[type] || '#f2f0ea');
+        G.Audio.click();
         return;
       }
       const b = g.bldAtTile(i);
@@ -325,12 +373,17 @@
       if (b && b.t === 'pier') { G.Audio.tick(); G.UI.openPier(g.anchorOf(i)); return; }
       // пустая земля, дорога или вода — король идёт туда
       if (!b && g.kingGoto(wx, wy)) { G.Audio.tick(); return; }
-      if (b && G.BUILDINGS[b.t].worker) {
-        const r = g.toggleBuilding(i);
-        if (!r.ok) return err(r.reason);
-        R.addFloat(x * TS + 8, y * TS - 2, '', { parts: [{ icon: 'ic_person', text: r.on ? G.L('+ на работе', '+ at work') : G.L('− свободен', '− free') }], size: 18, color: r.on ? '#f2f0ea' : '#bdbab2', life: 1.4 });
-        r.on ? G.Audio.assign() : G.Audio.unassign();
+      if (b && G.BUILDINGS[b.t].input) {
+        const a = g.anchorOf(i), r = g.workClick(a);
+        if (!r.ok) return r.reason === 'fast' ? slowFloat(wx, wy) : err(r.reason);
+        if (r.done) {
+          handFloat(x * TS + 8, y * TS - 2, Object.keys(r.out).map((res) => ({ icon: 'ic_' + res, text: '+' + r.out[res] * r.done })));
+          G.Audio.coin();
+        } else G.Audio.click();
+        handSparks(wx, wy, b.t === 'forge' ? '#ff9a3c' : b.t === 'mine' ? '#ffd04a' : '#f2f0ea');
+        return;
       }
+      if (b && G.BUILDINGS[b.t].worker) return hintFloat(wx, wy, b.w ? G.L('снять жителя', 'remove the settler') : G.L('поставить жителя', 'place a settler'));
       return;
     }
     if (tool === 'demolish') {
@@ -423,6 +476,19 @@
         return;
       }
       drag = { x: e.clientX, y: e.clientY, cx: R.cam.x, cy: R.cam.y, moved: false, button: e.button, type: e.pointerType };
+      G.UI.lastPointer = e.pointerType;
+      // на телефоне правого клика нет: удержание пальца рукой ставит или снимает жителя
+      if (e.pointerType === 'touch' && R.tool === 'hand') {
+        const d0 = drag;
+        setTimeout(() => {
+          if (drag !== d0 || d0.moved || pinch) return;
+          const [tx, ty] = R.screenToTile(d0.x, d0.y);
+          if (assignTile(tx, ty, d0.x, d0.y)) {
+            d0.long = true;
+            try { navigator.vibrate && navigator.vibrate(15); } catch (er) { /* нет вибрации */ }
+          }
+        }, 450);
+      }
       // инструмент «дорога»: зажали на подходящей клетке — тянем дорогу, иначе двигаем карту
       if (R.tool === 'road' && e.button === 0 && !R.roadPending) {
         const w = G.Game.w;
@@ -472,7 +538,13 @@
       if (drag && !drag.moved && e.type === 'pointerup' && drag.button === 2) {
         if (R.roadStart >= 0 && !R.roadPending) cancelRoad();
         else if (R.tool !== 'hand') G.UI.setTool('hand');
+        else {
+          const [tx, ty] = R.screenToTile(e.clientX, e.clientY);
+          if (assignTile(tx, ty, e.clientX, e.clientY)) G.UI.showTip(() => G.UI.tileTip(tx, ty), e.clientX, e.clientY);
+        }
       }
+      // долгое нажатие пальцем уже поставило жителя — обычный тап не нужен
+      if (drag && drag.long) { drag = null; return; }
       if (drag && drag.road && drag.moved && e.type === 'pointerup') {
         // протянули дорогу: конец там, где отпустили
         const w = G.Game.w;
