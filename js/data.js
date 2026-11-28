@@ -81,10 +81,9 @@
 
   // Здания. near — рядом (в радиусе 2 клеток) должна быть точка одного из типов
   G.BUILD_ORDER = ['road', 'house', 'sawmill', 'mason', 'kitchen', 'smokehouse', 'market', 'guard', 'mine', 'forge', 'manor', 'pier', 'tower', 'obelisk'];
-  // синергия: мастерские усиливают ресурсы рядом (лесопилку — роща, каменотёса — камень…), дома, башни и усадьбы —
-  // постройки рядом. Бонус за каждый партнёр рядом (вплотную или через клетку),
-  // но не больше двух — чтобы комбинации не разрастались
-  G.SYN_MAX = 2;
+  // синергия: мастерскую усиливает её ресурс рядом (лесопилку — роща, каменотёса — глыба…), дома, башни и
+  // усадьбы — постройка рядом (вплотную или через клетку). У каждой постройки синергия одна: есть или нет
+  G.SYN_MAX = 1;
   G.SYN_RANGE = 2; // синергия считается вплотную и через одну клетку
   // граница разведки: сколько шагов-областей от стартовой можно разведывать при каждом уровне главного здания.
   // I — 2 шага, II и III — доля самого дальнего шага острова, с Ратуши (IV) — весь остров
@@ -93,64 +92,64 @@
     hall: { name: 'Главное здание', size: 2, desc: 'Отсюда всё начинается. Улучшайте его кнопкой слева внизу. Дороги ведут от него к постройкам.' },
     road: { name: 'Дорога', lvl: 1, cost: { stone: 2 }, desc: 'Протяните или кликните начало и конец — дорога проложится по кратчайшему пути. Без дороги к главному зданию не работают ни постройки, ни жители на ресурсах. С дорогой добыча ещё на 25% быстрее, а жители ходят по ней быстрее.' },
     house: { name: 'Дом', lvl: 1, cost: { wood: 15, stone: 5 }, cap: 2, desc: 'Жильё для новых жителей. Места появятся, когда к дому проведут дорогу.',
-      syn: { with: ['house'], per: 0.05, kind: 'arrive', ru: 'жители приходят быстрее на 5%', en: 'settlers arrive 5% faster' } },
+      syn: { with: ['house'], per: 0.1, kind: 'arrive', ru: 'жители приходят быстрее на 10%', en: 'settlers arrive 10% faster' } },
     // мастерская потребляет столько же, сколько даёт её ресурс: одна роща кормит одну лесопилку
     sawmill: {
       name: 'Лесопилка', lvl: 2, cost: { wood: 20, stone: 10 }, near: ['tree'], worker: true,
       input: { wood: 2 }, output: { planks: 1 }, time: 4,
-      syn: { with: ['tree'], per: 0.15, kind: 'speed', ru: 'пилит быстрее на 15%', en: 'saws 15% faster' },
+      syn: { with: ['tree'], per: 0.3, kind: 'speed', ru: 'пилит быстрее на 30%', en: 'saws 30% faster' },
       desc: 'Перерабатывает дерево в доски. Ставится рядом с рощей.',
     },
     mason: {
       name: 'Каменотёс', lvl: 2, cost: { wood: 20, stone: 15 }, near: ['stone'], worker: true,
       input: { stone: 2 }, output: { blocks: 1 }, time: 5,
-      syn: { with: ['stone'], per: 0.15, kind: 'speed', ru: 'тешет камень быстрее на 15%', en: 'cuts stone 15% faster' },
+      syn: { with: ['stone'], per: 0.3, kind: 'speed', ru: 'тешет камень быстрее на 30%', en: 'cuts stone 30% faster' },
       desc: 'Тешет камень в блоки. Ставится рядом с каменной глыбой.',
     },
     kitchen: {
       name: 'Кухня', lvl: 2, cost: { wood: 25, stone: 10 }, near: ['berry'], worker: true,
       input: { berries: 2 }, output: { meals: 1 }, time: 3.5,
-      syn: { with: ['berry'], per: 0.2, kind: 'speed', ru: 'готовит быстрее на 20%', en: 'cooks 20% faster' },
+      syn: { with: ['berry'], per: 0.4, kind: 'speed', ru: 'готовит быстрее на 40%', en: 'cooks 40% faster' },
       desc: 'Варит обеды из ягод: 2 ягоды (2 еды) → 1 обед (5 еды). Ставится рядом с ягодником.',
     },
     smokehouse: {
       name: 'Коптильня', lvl: 2, cost: { wood: 25, stone: 10 }, near: ['fish'], worker: true,
       input: { fish: 1 }, output: { smoked: 1 }, time: 2,
-      syn: { with: ['fish'], per: 0.2, kind: 'speed', ru: 'коптит быстрее на 20%', en: 'smokes 20% faster' },
+      syn: { with: ['fish'], per: 0.4, kind: 'speed', ru: 'коптит быстрее на 40%', en: 'smokes 40% faster' },
       desc: 'Коптит рыбу: 1 рыба (1 еда) → 1 копчёная рыба (3 еды). Ставится у рыбного места.',
     },
     mine: {
       name: 'Шахта', lvl: 3, cost: { wood: 30, stone: 25 }, near: ['gold'], worker: true,
       input: { gold: 3 }, output: { ingots: 1 }, time: 10,
-      syn: { with: ['gold'], per: 0.15, kind: 'speed', ru: 'плавит быстрее на 15%', en: 'smelts 15% faster' },
+      syn: { with: ['gold'], per: 0.3, kind: 'speed', ru: 'плавит быстрее на 30%', en: 'smelts 30% faster' },
       desc: 'Переплавляет золото в слитки. Ставится рядом с золотой жилой.',
     },
     forge: {
       name: 'Кузница', lvl: 3, cost: { stone: 40, blocks: 10, ingots: 3 }, worker: true,
       input: { planks: 1, ingots: 1 }, output: { tools: 1 }, time: 10,
-      syn: { with: ['gold', 'stone'], per: 0.2, kind: 'speed', ru: 'куёт быстрее на 20%', en: 'forges 20% faster' },
+      syn: { with: ['gold', 'stone'], per: 0.4, kind: 'speed', ru: 'куёт быстрее на 40%', en: 'forges 40% faster' },
       desc: 'Выковывает инструменты из досок и слитков. Ставится где угодно.',
     },
     guard: {
       name: 'Сторожевая башня', lvl: 2, cost: { wood: 30, stone: 25 }, guard: 3, worker: true,
-      syn: { with: ['house'], per: 1, kind: 'radius', ru: '+1 к радиусу защиты', en: '+1 to the guard radius' },
+      syn: { with: ['house'], per: 2, kind: 'radius', ru: '+2 к радиусу защиты', en: '+2 to the guard radius' },
       desc: 'Поставьте в башню жителя-лучника: он защищает жителей в радиусе 3 клеток, зверь погибает с одного выстрела. Рядом с логовом не выпускает зверей. На чудовище из катакомб не действует. Нужна дорога.',
     },
     market: {
       name: 'Рынок', lvl: 2, cost: { wood: 40, stone: 20 }, water: true, worker: true,
       desc: 'Ставится у воды. Бартер ресурсов по курсу добычи. С торговцем может менять сам.',
-      syn: { with: ['fish', 'berry'], per: 0.25, kind: 'trade', ru: 'авто-обмен быстрее на 25%', en: 'auto-trade 25% faster' },
+      syn: { with: ['fish', 'berry'], per: 0.5, kind: 'trade', ru: 'авто-обмен быстрее на 50%', en: 'auto-trade 50% faster' },
     },
     pier: {
       name: 'Причал', lvl: 3, cost: { wood: 80, planks: 30, blocks: 10, smoked: 10 }, water: true, pier: true,
-      syn: { with: ['fish'], per: 0.2, kind: 'loot', ru: 'добыча плаваний больше на 20%', en: 'voyage loot 20% bigger' },
+      syn: { with: ['fish'], per: 0.4, kind: 'loot', ru: 'добыча плаваний больше на 40%', en: 'voyage loot 40% bigger' },
       desc: 'Ставится у воды. Отправьте до 10 жителей в плавание: корабль уйдёт за горизонт и вернётся с добычей — или не вернётся.',
     },
     manor: { name: 'Усадьба', lvl: 3, cost: { planks: 10, blocks: 8, meals: 5 }, cap: 5, desc: 'Большой каменный дом. Нужна дорога.',
-      syn: { with: ['house', 'manor'], per: 1, kind: 'cap', ru: '+1 место', en: '+1 place' } },
+      syn: { with: ['house', 'manor'], per: 2, kind: 'cap', ru: '+2 места', en: '+2 places' } },
     tower: {
       name: 'Башня разведки', lvl: 4, cost: { planks: 15, blocks: 15, tools: 5, smoked: 10 }, autoclick: 1,
-      syn: { with: ['guard'], per: 0.5, kind: 'scout', ru: '+0.5 с разведки в секунду', en: '+0.5 s of scouting per second' },
+      syn: { with: ['guard'], per: 1, kind: 'scout', ru: '+1 с разведки в секунду', en: '+1 s of scouting per second' },
       desc: 'Дозорные помогают королю: +1 секунда разведки в секунду. Нужна дорога.',
     },
     obelisk: {

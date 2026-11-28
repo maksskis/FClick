@@ -436,3 +436,14 @@ body[data-tool="hand"] #world { cursor: pointer; }
   .skill .lvl { font-size: 11px; line-height: 13px; padding: 0 3px; top: calc(var(--sk, 52px) - 7px); }
   .p-head h1 { font-size: 20px; }
 }
+
+/* синергия: золотая плашка в подсказках */
+.syn-box { margin: 8px 0 4px; padding: 6px 8px 7px; border: 1px solid #f2d16b; background: rgba(242, 209, 107, 0.12); box-shadow: inset 3px 0 0 #f2d16b; }
+.syn-box .syn-head { display: flex; align-items: center; gap: 6px; color: #f2d16b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; font-size: var(--fs-small); }
+.syn-box .syn-head img.ic { vertical-align: 0; }
+.syn-box .syn-eff { color: #fff3cc; font-weight: 600; margin-top: 4px; }
+.syn-box .syn-how { color: var(--dim); margin-top: 3px; font-size: var(--fs-small); }
+.syn-box .syn-how b { color: #f2e6b8; }
+.syn-box.off { border-color: #5a5440; background: rgba(242, 209, 107, 0.04); box-shadow: inset 3px 0 0 #5a5440; }
+.syn-box.off .syn-head { color: #b8a76a; }
+.syn-box.off .syn-head img.ic { opacity: 0.55; filter: grayscale(0.6); }

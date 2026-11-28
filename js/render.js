@@ -537,11 +537,11 @@
         if (b.w) face(x, y);
         // синергия: золотые точки в правом нижнем углу — сколько синергий работает (не больше двух)
         if (b.on && b.syn) {
-          for (let k = 0; k < b.syn; k++) {
-            const px = x + sz - 4 - k * 4, py = y + sz - 4;
-            ctx.fillStyle = '#0b0b0b'; ctx.fillRect(px - 1, py - 1, 4, 4);
-            ctx.fillStyle = '#f2d16b'; ctx.fillRect(px, py, 2, 2);
-          }
+          // золотая искра в правом нижнем углу, слегка мерцает
+          const px = x + sz - 3, py = y + sz - 3;
+          ctx.fillStyle = '#0b0b0b'; ctx.fillRect(px - 3, py - 1, 7, 3); ctx.fillRect(px - 1, py - 3, 3, 7);
+          ctx.fillStyle = '#f2d16b'; ctx.fillRect(px - 2, py, 5, 1); ctx.fillRect(px, py - 2, 1, 5);
+          ctx.fillStyle = Math.sin(this.time * 3 + i) > 0.3 ? '#ffffff' : '#ffcf6e'; ctx.fillRect(px, py, 1, 1);
         }
         if (b.w && b.on && !b.stalled && (b.t === 'kitchen' || b.t === 'mine' || b.t === 'sawmill' || b.t === 'mason')) {
           if (Math.random() < dt * 2.5) {
@@ -915,8 +915,8 @@
           const tiles = g.placeTiles(tool, i);
           const own = g.synPartners(tool, tiles, -1), boosts = g.synBoosts(tool, tiles);
           this.synOutline(ctx, own.concat(boosts.filter((a) => !own.includes(a))));
-          if (own.length) this.label.parts.push({ text: G.L(`синергия +${own.length}`, `synergy +${own.length}`), good: true });
-          else if (boosts.length) this.label.parts.push({ text: G.L('синергия для соседей', 'synergy for neighbours'), good: true });
+          if (own.length) this.label.parts.push({ icon: 'ic_syn', text: G.L('Синергия', 'Synergy'), good: true });
+          else if (boosts.length) this.label.parts.push({ icon: 'ic_syn', text: G.L('Синергия соседу', 'Synergy for a neighbour'), good: true });
         }
       }
     },
@@ -1073,6 +1073,14 @@
         ctx.fillRect(x - pad, cy + pad, total + pad * 2, dpr);
       }
       parts.forEach((p, k) => {
+        // синергия — золотая плашка с тёмным текстом, чтобы её было видно сразу
+        if (p.good && bg) {
+          const pad = 3 * dpr;
+          ctx.fillStyle = '#f2d16b';
+          ctx.fillRect(x - pad, cy - fs - pad * 0.3, ws[k] + pad * 2, fs + pad * 1.6);
+          ctx.fillStyle = '#0b0b0b';
+          ctx.fillRect(x - pad, cy + pad * 1.3 - dpr, ws[k] + pad * 2, dpr);
+        }
         if (p.icon) {
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(G.SPR[p.icon], x, Math.round(cy - is + 2 * dpr), is, is);
@@ -1080,7 +1088,7 @@
         if (p.text) {
           const tx = x + (p.icon ? is + 2 * dpr : 0);
           if (!bg) { ctx.fillStyle = '#000'; ctx.fillText(p.text, tx + dpr * 1.5, cy + dpr * 1.5); }
-          ctx.fillStyle = p.bad ? '#ee7a72' : p.good ? '#f2d16b' : color;
+          ctx.fillStyle = p.bad ? '#ee7a72' : p.good ? (bg ? '#1a1406' : '#f2d16b') : color;
           ctx.fillText(p.text, tx, cy);
         }
         x += ws[k] + gap;

@@ -985,28 +985,56 @@
           if (gp) gp.flip = b.x < gp.x;
           continue;
         }
+        const T = G.TILE, W = this.w.W;
+        const tileOf = (x, y) => Math.floor(y / T) * W + Math.floor(x / T);
+        const home = b.kills >= b.max || b.t > 40;
+        // зверь бежит по суше в обход гор и воды: раз в полсекунды ищет ближайшего жителя, до которого можно добежать
+        b.repath = (b.repath || 0) - dt;
+        if (b.repath <= 0 || (!home && (!b.prey || !this.people.includes(b.prey)))) {
+          b.repath = 0.5;
+          const from = tileOf(b.x, b.y), fl = this.flood(from, false);
+          let goal = -1;
+          if (home) {
+            goal = tileOf(b.hx, b.hy);
+            b.prey = null;
+            if (!isFinite(fl.g[goal])) { this.beasts.splice(n, 1); continue; } // домой не добежать — уходит в чащу
+          } else {
+            let best = null, bd = Infinity;
+            for (const p of this.people) {
+              if (p.inside || p.arriving) continue;
+              if (this.guardAt(p.x, p.y) !== null) continue;
+              if (Math.hypot(p.x - b.hx, p.y - b.hy) > 14 * T) continue;
+              const c = fl.g[tileOf(p.x, p.y + 5)];
+              if (c < bd) { bd = c; best = p; }
+            }
+            if (!best) { b.max = b.kills; b.repath = 0; continue; }
+            b.prey = best;
+            goal = tileOf(best.x, best.y + 5);
+          }
+          const tiles = [];
+          for (let c = goal; c !== -1; c = fl.prev[c]) { tiles.push(c); if (c === from) break; }
+          tiles.reverse();
+          b.path = tiles.slice(1, -1).map((c) => ({ x: (c % W) * T + 8, y: ((c / W) | 0) * T + 10 }));
+        }
         let tx, ty;
-        if (b.kills >= b.max || b.t > 40) {
-          // насытился — уходит обратно и исчезает
+        if (home) {
           tx = b.hx; ty = b.hy;
           if (Math.hypot(tx - b.x, ty - b.y) < 4 || b.t > 60) { this.beasts.splice(n, 1); continue; }
         } else {
-          let best = null, bd = Infinity;
-          for (const p of this.people) {
-            if (p.inside || p.arriving) continue;
-            if (this.guardAt(p.x, p.y) !== null) continue;
-            if (Math.hypot(p.x - b.hx, p.y - b.hy) > 14 * G.TILE) continue;
-            const d = Math.hypot(p.x - b.x, p.y - b.y);
-            if (d < bd) { bd = d; best = p; }
-          }
-          if (!best) { b.max = b.kills; continue; }
-          tx = best.x; ty = best.y;
-          if (bd < 6) {
-            this.killPersonObj(best);
-            b.kills++;
-            G.emit('beastKill', { x: tx, y: ty });
+          const p = b.prey;
+          tx = p.x; ty = p.y + 5;
+          if (Math.hypot(p.x - b.x, p.y - b.y) < 6) {
+            this.killPersonObj(p);
+            b.kills++; b.prey = null; b.repath = 0;
+            G.emit('beastKill', { x: p.x, y: p.y });
             continue;
           }
+        }
+        // по точкам пути; последний отрезок — прямо к жертве (она в соседней клетке)
+        if (b.path && b.path.length) {
+          const q = b.path[0];
+          if (Math.hypot(q.x - b.x, q.y - b.y) < 2) b.path.shift();
+          if (b.path.length) { tx = b.path[0].x; ty = b.path[0].y; }
         }
         const dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy) || 1, st = Math.min(d, 34 * dt);
         b.x += (dx / d) * st; b.y += (dy / d) * st;
@@ -1569,8 +1597,10 @@
 
     spawnPeople() {
       this.people = [];
-      const h = this.homePos();
-      this.king = { x: h.x - 12, y: h.y, path: [], t: 0, flip: false, mode: 'idle', idleT: 0, rid: -1, stand: -1, dir: [0, 0] };
+      const h = this.homePos(), T = G.TILE, W = this.w.W;
+      // король встаёт рядом с местом выхода жителей — на суше
+      const kx = this.walkable(Math.floor((h.y + 6) / T) * W + Math.floor((h.x - 12) / T)) ? h.x - 12 : h.x;
+      this.king = { x: kx, y: h.y, path: [], t: 0, flip: false, mode: 'idle', idleT: 0, rid: -1, stand: -1, dir: [0, 0] };
       for (let k = 0; k < this.nodeW.length; k++) if (this.nodeW[k]) this.people.push(this.makePerson({ kind: 'node', k }));
       for (const [i, b] of this.bldAt) if (b.w) this.people.push(this.makePerson({ kind: 'bld', i }));
       for (const e of this.s.exp) { const p = this.makePerson({ kind: 'cave', k: e.k }); p.inside = true; this.people.push(p); }
@@ -1690,10 +1720,16 @@
     // клетки, до которых жители дойдут пешком от главного здания (пересчёт, когда меняются дороги и мосты)
     walkReach() {
       if (this._reach) return this._reach;
-      const h = this.homePos(), T = G.TILE, W = this.w.W;
-      const fl = this.flood(Math.floor(h.y / T) * W + Math.floor(h.x / T), false);
-      const r = new Uint8Array(fl.g.length);
-      for (let i = 0; i < r.length; i++) if (isFinite(fl.g[i])) r[i] = 1;
+      const h = this.homePos(), T = G.TILE, w = this.w, W = w.W, H = w.H;
+      const a = Math.floor(h.y / T) * W + Math.floor(h.x / T), r = new Uint8Array(W * H), q = [a];
+      r[a] = 1;
+      for (let k = 0; k < q.length; k++) {
+        const c = q[k], cx = c % W, cy = (c / W) | 0;
+        if (cx > 0 && !r[c - 1] && this.stepCost(c - 1, a, -1, false)) { r[c - 1] = 1; q.push(c - 1); }
+        if (cx < W - 1 && !r[c + 1] && this.stepCost(c + 1, a, -1, false)) { r[c + 1] = 1; q.push(c + 1); }
+        if (cy > 0 && !r[c - W] && this.stepCost(c - W, a, -1, false)) { r[c - W] = 1; q.push(c - W); }
+        if (cy < H - 1 && !r[c + W] && this.stepCost(c + W, a, -1, false)) { r[c + W] = 1; q.push(c + W); }
+      }
       return (this._reach = r);
     },
     wanderTarget() {
