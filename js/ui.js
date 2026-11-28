@@ -35,6 +35,22 @@
   const worked = (g, type) => g.w.nodes.some((n, k) => n.type === type && g.nodeW[k]);
   const offRoad = (g) => [...g.bldAt.values()].some((b) => b.t !== 'hall' && !b.on);
   const WORKSHOPS = ['sawmill', 'mason', 'kitchen', 'smokehouse', 'mine', 'forge'];
+  const anySyn = (g) => [...g.bldAt.values()].some((b) => b.on && b.syn > 0);
+  // соседство: итог бонуса для n соседей
+  const synEffect = (sy, n) => {
+    const v = Math.round(sy.per * n * 100);
+    switch (sy.kind) {
+      case 'speed': return G.L(`быстрее на ${v}%`, `${v}% faster`);
+      case 'arrive': return G.L(`жители приходят быстрее на ${v}%`, `settlers arrive ${v}% faster`);
+      case 'trade': return G.L(`авто-обмен быстрее на ${v}%`, `auto-trade ${v}% faster`);
+      case 'loot': return G.L(`добыча плаваний больше на ${v}%`, `${v}% more voyage loot`);
+      case 'radius': return G.L(`+${sy.per * n} к радиусу защиты`, `+${sy.per * n} to the guard radius`);
+      case 'cap': return G.L(`+${sy.per * n} ${G.plural(sy.per * n, 'место', 'места', 'мест')}`, `+${sy.per * n} ${G.plural(sy.per * n, 'place', 'places')}`);
+      case 'scout': return G.L(`+${sy.per * n} с разведки в секунду`, `+${sy.per * n} s of scouting per second`);
+    }
+    return '';
+  };
+  G.synEffect = synEffect;
   const TIPS = [
     { id: 'scout', when: (g) => !g.s.paid.some(Boolean) && g.revealedCount() <= 1, done: (g) => g.s.paid.some(Boolean),
       ru: 'Кликните по туману со знаком «?» рядом с лагерем — король снарядит разведку. Она стоит еды.', en: 'Click the fog with a «?» next to the camp: the king will set out to scout. It costs food.' },
@@ -59,7 +75,13 @@
     { id: 'camp', when: (g) => nodeOf(g, 'camp', (k) => !g.findUsed(k)), done: (g) => nodeOf(g, 'camp', (k) => g.findUsed(k)),
       ru: 'Заброшенный лагерь: кликните — король обыщет его. Там бывает сокровище… или зверь.', en: 'An abandoned camp: click it and the king will search it. There may be treasure… or a beast.' },
     { id: 'lair', when: (g) => nodeOf(g, 'lair', (k) => g.guardedTile(g.w.nodes[k].i) === null), done: (g) => nodeOf(g, 'lair', (k) => g.guardedTile(g.w.nodes[k].i) !== null),
-      ru: 'Логово зверей! Звери нападают на жителей рядом. Постройте возле него сторожевую башню (меню 4).', en: 'A beast lair! Beasts attack settlers nearby. Build a watchtower next to it (menu 4).' },
+      ru: 'Логово зверей! Звери нападают на жителей рядом. Постройте возле него сторожевую башню (меню 4) и поставьте в неё жителя.', en: 'A beast lair! Beasts attack settlers nearby. Build a watchtower next to it (menu 4) and put a settler in it.' },
+    { id: 'beast', when: (g) => g.beasts.length > 0, done: (g) => (g.s.stats.beasts || 0) > 0,
+      ru: 'Зверь напал на жителей! Кликните по нему — король прибежит и сразит его одним ударом.', en: 'A beast attacks your settlers! Click it and the king will run over and slay it with one blow.' },
+    { id: 'guardw', when: (g) => [...g.bldAt.values()].some((b) => b.t === 'guard' && b.on && !b.w), done: (g) => g.guards().length > 0,
+      ru: 'Башня пустует: кликните по ней, чтобы поставить стражника. Без жителя она не защищает.', en: 'The tower is empty: click it to place a guard. Without a settler it protects nobody.' },
+    { id: 'syn', when: (g) => g.countOf('house') >= 1 && g.s.pop >= 6, done: anySyn,
+      ru: 'Соседи помогают друг другу: дом рядом с домом ускоряет приход жителей, лесопилка рядом с каменоломней работает быстрее. Золотые точки на постройке — сколько бонусов работает (не больше двух).', en: 'Neighbours help each other: a house next to a house speeds up arrivals, a sawmill next to a quarry works faster. Gold dots on a building show how many bonuses work (two at most).' },
     { id: 'workshop', when: (g) => g.s.hallLvl >= 2 && !WORKSHOPS.some((t) => g.countOf(t)), done: (g) => WORKSHOPS.some((t) => g.countOf(t)),
       ru: 'Мастерские — в меню 4: лесопилка делает доски из дерева, кухня — обеды из ягод. Ставьте их рядом с ресурсом.', en: 'Workshops are in menu 4: the sawmill makes planks, the kitchen cooks meals. Place them next to a resource.' },
     { id: 'ups', when: (g) => g.s.hallLvl >= 2 && g.upsAffordable() > 0 && !Object.keys(g.s.up).length, done: (g) => Object.keys(g.s.up).length > 0,
@@ -397,6 +419,10 @@
         html += G.L(`<div class="row">Переработка: ${io(d.input)} → ${io(d.output)} за ${d.time} с</div><div class="row dim">Нужен 1 рабочий.</div>`, `<div class="row">Processing: ${io(d.input)} → ${io(d.output)} in ${d.time} s</div><div class="row dim">Needs 1 worker.</div>`);
       }
       if (d.cap) html += G.L(`<div class="row">Жильё: <b>+${g.capOf(t.id)}</b> мест, когда проведена дорога</div>`, `<div class="row">Housing: <b>+${g.capOf(t.id)}</b> places once a road leads here</div>`);
+      if (d.syn) {
+        const names = d.syn.with.map((n) => `<b>${G.BUILDINGS[n].name}</b>`).join(G.L(' или ', ' or '));
+        html += `<div class="row syn">${G.L('Соседство', 'Neighbours')}: ${names} ${G.L('вплотную', 'right next to it')} — ${G.L(d.syn.ru, d.syn.en)} ${G.L('за каждого', 'for each')}</div><div class="row dim">${G.L(`Не больше ${G.SYN_MAX} бонусов на постройку.`, `At most ${G.SYN_MAX} bonuses per building.`)}</div>`;
+      }
       if (d.size === 2) html += `<div class="row">${G.L('Занимает 2×2 клетки', 'Takes 2×2 tiles')}${d.unique ? G.L(' · один на остров', ' · one per island') : ''}</div>`;
       if (d.unique && g.countOf(t.id)) html += `<div class="row">${G.L('Уже построен на этом острове', 'Already built on this island')}</div>`;
       if (t.id === 'obelisk') html += `<div class="row">${G.L('Бонус престижа', 'Prestige bonus')}: <b>+${Math.round(g.obeliskBonus() * 100)}%</b></div>`;
@@ -681,7 +707,13 @@
         }
         let body = `<h4>${icon(b.t, 'big')} ${def.name}</h4>`;
         if (!b.on) body += `<div class="row bad">${G.L('Нет дороги к главному зданию — не работает', 'No road to the main building: not working')}</div>`;
-        if (def.cap) body += `<div class="row">${G.L('Жильё', 'Housing')}: <b>${b.on ? g.capOf(b.t) : 0}</b> ${G.L('мест', 'places')}</div>`;
+        const capSyn = def.syn && def.syn.kind === 'cap' ? (b.syn || 0) * def.syn.per : 0;
+        if (def.cap) body += `<div class="row">${G.L('Жильё', 'Housing')}: <b>${b.on ? g.capOf(b.t) + capSyn : 0}</b> ${G.L('мест', 'places')}</div>`;
+        if (def.syn) {
+          const n = b.on ? b.syn || 0 : 0;
+          body += n ? `<div class="row syn">${G.L('Соседство', 'Neighbours')} <b>${n}/${G.SYN_MAX}</b>: ${synEffect(def.syn, n)}</div>`
+            : `<div class="row dim">${G.L('Соседство 0/' + G.SYN_MAX + ': поставьте рядом', 'Neighbours 0/' + G.SYN_MAX + ': place next to it')} ${def.syn.with.map((t) => G.BUILDINGS[t].name.toLowerCase()).join(G.L(' или ', ' or '))}</div>`;
+        }
         if (def.input) {
           const io = (o) => Object.keys(o).map((r) => `${o[r]} ${resIcon(r)}`).join(' ');
           const sp = g.bldSpeed(i);
@@ -700,8 +732,13 @@
             : `<div class="row dim">${G.L('Корабль у причала', 'The ship is at the pier')}</div>`;
           body += `<div class="hint">${G.L('Клик — открыть причал', 'Click to open the pier')}</div>`;
         }
-        if (b.t === 'guard') body += `<div class="row">${G.L(`Защищает жителей в радиусе ${def.guard} клеток`, `Protects settlers within ${def.guard} tiles`)}</div>`;
-        if (b.t === 'tower') body += `<div class="row">${G.L('Помогает королю', 'Helps the king')}: +${def.autoclick} ${G.L('с разведки в секунду', 's of scouting per second')}</div>`;
+        if (b.t === 'guard') {
+          const R = g.guardRadius(b);
+          body += b.w ? `<div class="row">${G.L(`Стражник на посту: защищает жителей в радиусе ${R} ${G.plural(R, 'клетки', 'клеток', 'клеток')}`, `A guard is on duty: protects settlers within ${R} tiles`)}</div>`
+            : `<div class="row bad">${G.L('Нет стражника — башня не защищает', 'No guard: the tower protects nobody')}</div>`;
+          body += `<div class="hint">${b.w ? G.L('Клик — снять стражника', 'Click to remove the guard') : g.idle > 0 ? G.L('Клик — поставить жителя', 'Click to place a settler') : G.L('Нет свободных жителей', 'No free settlers')}</div>`;
+        }
+        if (b.t === 'tower') body += `<div class="row">${G.L('Помогает королю', 'Helps the king')}: +${def.autoclick + (b.on ? (b.syn || 0) * def.syn.per : 0)} ${G.L('с разведки в секунду', 's of scouting per second')}</div>`;
         if (b.t === 'obelisk') body += `<div class="row">+${Math.round(g.obeliskBonus() * 100)}% ${G.L('престижа при отплытии', 'prestige when you sail')}</div>`;
         return head + body;
       }

@@ -36,7 +36,7 @@
     critChance() { return 0.03 * this.skill('crit'); },
     critMult() { return B.critMult + 2 * this.skill('temper'); },
     // король разведывает сам: секунд разведки в секунду (+ башни и «Неутомимость»)
-    autoRate() { return B.kingRate + this.towers * G.BUILDINGS.tower.autoclick + 0.5 * this.skill('tireless') + G.UPGRADES.spyglass.step * this.up('spyglass'); },
+    autoRate() { return B.kingRate + (this.towerScout || 0) + 0.5 * this.skill('tireless') + G.UPGRADES.spyglass.step * this.up('spyglass'); },
     up(id) { return (this.s && this.s.up && this.s.up[id]) || 0; },
     upPct(id) { const d = G.UPGRADES[id]; return d ? (d.pct / 100) * this.up(id) : 0; },
     prodMult(res) { return (1 + 0.1 * this.skill('prod')) * (1 + 0.25 * this.skill(RES_SKILL[res])) * (1 + this.upPct(RES_UP[res])); },
@@ -57,7 +57,7 @@
     hallName() { return this.hallDef().name; },
     // жители приходят сами раз в минуту (быстрее с «Быстрыми лодками» и маяком)
     autoInterval() { return 2 * this.arrivalTime(); },
-    arrivalTime() { return Math.max(5, B.arrivalTime * Math.pow(0.9, this.skill('boats')) * (1 - this.upPct('lighthouse'))); },
+    arrivalTime() { return Math.max(5, B.arrivalTime * Math.pow(0.9, this.skill('boats')) * (1 - this.upPct('lighthouse')) * (1 - (this.arriveSyn || 0))); },
     capOf(t) {
       if (t === 'hall') return this.hallDef().cap + this.skill('pioneers');
       if (t === 'house') return G.BUILDINGS.house.cap + this.skill('spacious');
@@ -137,6 +137,45 @@
       return [i];
     },
     countOf(t) { let n = 0; for (const [, b] of this.bldAt) if (b.t === t) n++; return n; },
+    // соседи-партнёры вплотную к постройке (8 направлений); для стройки — какие соседи будут у клетки i
+    synPartners(type, tiles, self) {
+      const sy = G.BUILDINGS[type] && G.BUILDINGS[type].syn, out = [];
+      if (!sy) return out;
+      const w = this.w, W = w.W, seen = new Set();
+      for (const t of tiles) {
+        const x = t % W, y = (t / W) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= w.H) continue;
+          const a = this.anchorOf(ny * W + nx);
+          if (a === self || seen.has(a)) continue;
+          const b = this.bldAt.get(a);
+          if (!b || !b.on || !sy.with.includes(b.t)) continue;
+          seen.add(a); out.push(a);
+        }
+      }
+      return out.slice(0, G.SYN_MAX);
+    },
+    synCount(i, b) { return this.synPartners(b.t, this.tilesOf(i, b), i).length; },
+    // постройки рядом, которые новая постройка type на клетках tiles усилит (у них ещё есть место для бонуса)
+    synBoosts(type, tiles) {
+      const w = this.w, W = w.W, out = [], seen = new Set();
+      for (const t of tiles) {
+        const x = t % W, y = (t / W) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= w.H) continue;
+          const a = this.anchorOf(ny * W + nx);
+          if (seen.has(a) || tiles.includes(a)) continue;
+          seen.add(a);
+          const b = this.bldAt.get(a), sy = b && G.BUILDINGS[b.t].syn;
+          if (sy && b.on && sy.with.includes(type) && (b.syn || 0) < G.SYN_MAX) out.push(a);
+        }
+      }
+      return out;
+    },
+    placeTiles(type, i) { const W = this.w.W; return G.BUILDINGS[type].size === 2 ? [i, i + 1, i + W, i + W + 1] : [i]; },
+    synMult(b) { const sy = G.BUILDINGS[b.t].syn; return sy && sy.kind === 'speed' ? 1 + sy.per * (b.syn || 0) : 1; },
     isRevealedTile(i) { const r = this.w.region[i]; return r >= 0 && !!this.s.revealed[r]; },
     obeliskBonus() { return G.BUILDINGS.obelisk.prestige + 0.1 * this.skill('monument'); },
     prestigeGain() {
@@ -353,14 +392,21 @@
       }
       // постройки работают, только если к ним ведёт дорога от главного здания
       let cap = 0, workers = 0, towers = 0, obelisks = 0;
+      for (const [i, b] of this.bldAt) b.on = b.t === 'hall' || this.tilesOf(i, b).some((t) => this.connected(t));
+      // соседство: сколько подходящих работающих соседей вплотную (не больше SYN_MAX)
+      let arrive = 0, scout = 0;
       for (const [i, b] of this.bldAt) {
-        b.on = b.t === 'hall' || this.tilesOf(i, b).some((t) => this.connected(t));
+        b.syn = this.synCount(i, b);
+        const sy = G.BUILDINGS[b.t].syn;
         if (b.w) workers++;
         if (!b.on) continue;
-        cap += this.capOf(b.t);
-        if (b.t === 'tower') towers++;
+        cap += this.capOf(b.t) + (sy && sy.kind === 'cap' ? b.syn * sy.per : 0);
+        if (sy && sy.kind === 'arrive') arrive += b.syn * sy.per;
+        if (b.t === 'tower') { towers++; scout += G.BUILDINGS.tower.autoclick + (sy ? b.syn * sy.per : 0); }
         if (b.t === 'obelisk') obelisks++;
       }
+      this.arriveSyn = Math.min(0.5, arrive);
+      this.towerScout = scout;
       for (let k = 0; k < this.nodeW.length; k++) if (this.nodeW[k]) workers++;
       workers += this.s.exp.length;
       for (const sh of this.s.ships) if (sh.t > 0) workers += sh.crew;
@@ -421,7 +467,7 @@
 
     bldSpeed(i) {
       const b = this.bldAt.get(i);
-      return this.processMult(b && b.t) * this.fedMult();
+      return this.processMult(b && b.t) * (b ? this.synMult(b) : 1) * this.fedMult();
     },
 
     // учёт потока ресурса по источнику (для подсказок сверху)
@@ -484,7 +530,7 @@
         const def = G.BUILDINGS[b.t];
         if (!def.input) continue;
         if (!b.w || !b.on) { b.stalled = false; continue; }
-        const want = (dt / def.time) * this.processMult(b.t) * this.fedMult();
+        const want = (dt / def.time) * this.processMult(b.t) * this.synMult(b) * this.fedMult();
         let can = want;
         for (const r in def.input) can = Math.min(can, s.res[r] / def.input[r]);
         can = Math.max(0, can);
@@ -824,7 +870,7 @@
       const s = this.s, t = this.w.nodes[k].type;
       if (t === 'lair') {
         return { ok: false, reason: this.guardedTile(this.w.nodes[k].i) !== null ? G.L('Логово под охраной башни — звери не выходят', 'The lair is guarded by a tower: no beasts come out')
-          : G.L('Постройте рядом сторожевую башню — она удержит зверей', 'Build a watchtower nearby to keep the beasts in') };
+          : G.L('Постройте рядом сторожевую башню и поставьте в неё жителя — она удержит зверей', 'Build a watchtower nearby and put a settler in it to keep the beasts in') };
       }
       if (this.findUsed(k)) return { ok: false, reason: G.L('Здесь уже пусто', 'Nothing left here') };
       if (t === 'chest') {
@@ -860,14 +906,19 @@
     },
 
     // ---------- сторожевые башни и звери. Зверь погибает от одного выстрела
+    // башня защищает, только если к ней ведёт дорога и в ней стоит житель; дома рядом расширяют радиус
+    guardRadius(b) { return G.BUILDINGS.guard.guard + (b ? b.syn || 0 : 0) * G.BUILDINGS.guard.syn.per; },
     guards() {
       const out = [];
-      for (const [i, b] of this.bldAt) if (b.t === 'guard' && b.on) out.push(i);
+      for (const [i, b] of this.bldAt) if (b.t === 'guard' && b.on && b.w) out.push(i);
       return out;
     },
     guardedTile(i) {
-      const W = this.w.W, x = i % W, y = (i / W) | 0, R = G.BUILDINGS.guard.guard;
-      for (const g of this.guards()) if (Math.abs((g % W) - x) <= R && Math.abs(((g / W) | 0) - y) <= R) return g;
+      const W = this.w.W, x = i % W, y = (i / W) | 0;
+      for (const g of this.guards()) {
+        const R = this.guardRadius(this.bldAt.get(g));
+        if (Math.abs((g % W) - x) <= R && Math.abs(((g / W) | 0) - y) <= R) return g;
+      }
       return null;
     },
     guardAt(px, py) {
@@ -1066,7 +1117,8 @@
       for (const j of crewJobs) { if (Math.random() < die) { lose(j); dead++; } else this.releasePerson(j); }
       const per = { wood: 15, stone: 12, gold: 5, berries: 15, fish: 15, smoked: 5, meals: 4, planks: 6, blocks: 5, ingots: 2, tools: 1.5 };
       const pool = G.RES_ORDER.slice(), loot = {};
-      const m = sh.crew * (1 + 0.15 * this.skill('mariners')) * (1 + 0.25 * s.prestige.islands);
+      const pb = this.bldAt.get(sh.i);
+      const m = sh.crew * (1 + 0.15 * this.skill('mariners')) * (1 + 0.25 * s.prestige.islands) * (1 + G.BUILDINGS.pier.syn.per * ((pb && pb.syn) || 0));
       for (let n = 0; n < 4; n++) {
         const r = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
         loot[r] = Math.max(1, Math.round(per[r] * m * (0.6 + Math.random() * 0.8)));
@@ -1106,7 +1158,7 @@
     },
     autoTradeSpeed() {
       let n = 0;
-      for (const m of this.markets()) if (m.b.on && m.b.w) n++;
+      for (const m of this.markets()) if (m.b.on && m.b.w) n += 1 + G.BUILDINGS.market.syn.per * (m.b.syn || 0);
       return (B.marketSpeed * n * this.fedMult()) / this.valueOf(this.s.market.from);
     },
 
@@ -1736,10 +1788,69 @@
       return true;
     },
 
+    // ---------- король защищает жителей: клик по зверю — бежит к нему и сражает одним ударом
+    beastAt(wx, wy) {
+      let best = null, bd = 12;
+      const T = G.TILE, W = this.w.W;
+      for (const b of this.beasts) {
+        if (!this.isRevealedTile(Math.floor(b.y / T) * W + Math.floor(b.x / T))) continue; // в тумане зверя не видно
+        const d = Math.hypot(b.x - wx, b.y - 4 - wy);
+        if (d < bd) { bd = d; best = b; }
+      }
+      return best;
+    },
+    kingAttack(beast) {
+      const k = this.king;
+      if (!k || !beast || !this.beasts.includes(beast)) return false;
+      k.mode = 'attack'; k.prey = beast; k.path = []; k.repath = 0; k.atkT = 0;
+      k.rid = -1; k.stand = -1; k.dest = null; k.idleT = 0;
+      return true;
+    },
+    updateKingAttack(dt) {
+      const k = this.king, b = k.prey, T = G.TILE, W = this.w.W;
+      k.atkT += dt;
+      if (!b || !this.beasts.includes(b) || k.atkT > 30) {
+        k.prey = null; k.path = []; k.moving = false; k.mode = 'stay'; k.stayT = 4;
+        return;
+      }
+      const d0 = Math.hypot(b.x - k.x, b.y - (k.y + 6));
+      if (d0 < 8) {
+        this.beasts.splice(this.beasts.indexOf(b), 1);
+        k.flip = b.x < k.x;
+        k.prey = null; k.path = []; k.moving = false; k.mode = 'stay'; k.stayT = 3;
+        this.s.stats.beasts = (this.s.stats.beasts || 0) + 1;
+        G.emit('beastSlain', { x: b.x, y: b.y, kx: k.x, ky: k.y });
+        return;
+      }
+      k.repath -= dt;
+      if (d0 < T * 1.3) k.path = [{ x: b.x, y: b.y - 6 }];
+      else if (k.repath <= 0 || !k.path.length) {
+        // зверь бежит — путь пересчитываем, сквозь горы король не ходит
+        k.repath = 0.4;
+        const a = this.kingTile(), bt = Math.floor(b.y / T) * W + Math.floor(b.x / T);
+        const tiles = this.tilePath(a, bt, true);
+        if (tiles) {
+          k.path = tiles.slice(1, -1).map((c) => ({ x: (c % W) * T + 8, y: ((c / W) | 0) * T + 6 }));
+          k.path.push({ x: b.x, y: b.y - 6 });
+        } else {
+          const fl = this.flood(a, true), n = this.kingNearest(fl, b.x / T - 0.5, b.y / T - 0.5);
+          k.path = (n >= 0 && this.kingPath(fl, n, (n % W) * T + 8, ((n / W) | 0) * T + 6)) || [];
+        }
+      }
+      k.moving = false;
+      if (!k.path.length) return;
+      const p = k.path[0], dx = p.x - k.x, dy = p.y - k.y, d = Math.hypot(dx, dy);
+      const st = Math.min(d, 84 * dt);
+      if (d > 0.5) { k.x += (dx / d) * st; k.y += (dy / d) * st; if (Math.abs(dx) > 0.3) k.flip = dx < 0; }
+      if (d <= 0.6) k.path.shift();
+      k.moving = true;
+    },
+
     updateKing(dt) {
       const k = this.king;
       if (!k) return;
       k.t += dt;
+      if (k.mode === 'attack') { this.updateKingAttack(dt); return; }
       if (k.path.length) {
         const p = k.path[0], dx = p.x - k.x, dy = p.y - k.y, d = Math.hypot(dx, dy);
         const st = Math.min(d, 44 * dt);

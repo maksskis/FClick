@@ -55,7 +55,7 @@
       smokehouse: ['Smokehouse', 'Smokes fish: 1 fish (1 food) → 1 smoked fish (3 food). Place it at a fishing spot.'],
       mine: ['Mine', 'Smelts gold into ingots. Place it next to a gold vein.'],
       forge: ['Forge', 'Makes tools from planks and ingots. Can be placed anywhere.'],
-      guard: ['Watchtower', 'An archer on the tower protects settlers within 3 tiles: a beast dies from one shot. Next to a lair it keeps the beasts in. Does not work against the catacomb monster. Needs a road.'],
+      guard: ['Watchtower', 'Put a settler in the tower as an archer: he protects settlers within 3 tiles, a beast dies from one shot. Next to a lair it keeps the beasts in. Does not work against the catacomb monster. Needs a road.'],
       market: ['Market', 'Placed by the water. Barter resources at a labour-cost rate. With a trader it trades on its own.'],
       pier: ['Pier', 'Placed by the water. Send up to 10 settlers to sea: the ship sails beyond the horizon and comes back with loot, or does not come back.'],
       manor: ['Manor', 'A large stone house. Needs a road.'],

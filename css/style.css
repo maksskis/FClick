@@ -229,6 +229,7 @@ body[data-tool="hand"] #world { cursor: pointer; }
 #tooltip b { font-weight: 700; }
 #tooltip .dim, .dim { color: var(--dim); }
 #tooltip .bad, .bad { color: var(--bad); }
+#tooltip .syn b, .row.syn b { color: #f2d16b; }
 #tooltip .hint { margin-top: 8px; padding-top: 7px; border-top: 1px dashed var(--line); color: var(--text); font-size: var(--fs-body); font-weight: 500; }
 #tooltip .hint.bad { color: var(--bad); }
 #tooltip .region { order: -1; font-size: var(--fs-small); color: var(--dim); margin-bottom: 4px; }

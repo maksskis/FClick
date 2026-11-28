@@ -535,6 +535,14 @@
           }
         }
         if (b.w) face(x, y);
+        // соседство: золотые точки в правом нижнем углу — сколько бонусов работает (не больше двух)
+        if (b.on && b.syn) {
+          for (let k = 0; k < b.syn; k++) {
+            const px = x + sz - 4 - k * 4, py = y + sz - 4;
+            ctx.fillStyle = '#0b0b0b'; ctx.fillRect(px - 1, py - 1, 4, 4);
+            ctx.fillStyle = '#f2d16b'; ctx.fillRect(px, py, 2, 2);
+          }
+        }
         if (b.w && b.on && !b.stalled && (b.t === 'kitchen' || b.t === 'mine' || b.t === 'sawmill' || b.t === 'mason')) {
           if (Math.random() < dt * 2.5) {
             const sx = b.t === 'kitchen' ? x + 11 : x + 8, sy = b.t === 'kitchen' ? y + 2 : y + 4;
@@ -651,6 +659,26 @@
         if (b.flip) { ctx.save(); ctx.translate(Math.round(b.x) + 8, Math.round(b.y) - 10); ctx.scale(-1, 1); ctx.drawImage(G.SPR[spr], 0, 0); ctx.restore(); }
         else ctx.drawImage(G.SPR[spr], Math.round(b.x) - 8, Math.round(b.y) - 10);
       }
+      // король бежит к зверю — над зверем мигает метка
+      const k0 = g.king;
+      if (k0 && k0.mode === 'attack' && k0.prey && Math.sin(this.time * 10) > -0.2) {
+        const x = Math.round(k0.prey.x), y = Math.round(k0.prey.y) - 15;
+        ctx.fillStyle = '#0b0b0b'; ctx.fillRect(x - 3, y - 1, 7, 4);
+        ctx.fillStyle = '#ee5a52'; ctx.fillRect(x - 2, y, 5, 1); ctx.fillRect(x - 1, y + 1, 3, 1); ctx.fillRect(x, y + 2, 1, 1);
+      }
+      // удар короля: белая дуга
+      this.slashes = this.slashes || [];
+      for (let k = this.slashes.length - 1; k >= 0; k--) {
+        const s = this.slashes[k];
+        s.t += dt;
+        if (s.t > 0.3) { this.slashes.splice(k, 1); continue; }
+        const p = s.t / 0.3, dir = s.flip ? -1 : 1;
+        ctx.fillStyle = p < 0.5 ? '#ffffff' : '#f2d16b';
+        for (let a = 0; a <= 8; a++) {
+          const ang = -1.2 + (a / 8) * 2.4 * Math.min(1, p * 2);
+          ctx.fillRect(Math.round(s.x + dir * Math.cos(ang) * 7), Math.round(s.y + Math.sin(ang) * 7), 1, 1);
+        }
+      }
       this.shots = this.shots || [];
       for (let k = this.shots.length - 1; k >= 0; k--) {
         const s = this.shots[k];
@@ -667,8 +695,9 @@
       }
     },
     // зона защиты сторожевой башни (радиус в клетках)
-    guardZone(ctx, i, strong) {
-      const w = G.Game.w, R = G.BUILDINGS.guard.guard, x = i % w.W, y = (i / w.W) | 0;
+    guardZone(ctx, i, strong, R) {
+      const w = G.Game.w, x = i % w.W, y = (i / w.W) | 0;
+      R = R || G.BUILDINGS.guard.guard;
       ctx.fillStyle = strong ? 'rgba(242,240,234,0.08)' : 'rgba(242,240,234,0.04)';
       ctx.fillRect((x - R) * TS, (y - R) * TS, (2 * R + 1) * TS, (2 * R + 1) * TS);
       ctx.strokeStyle = strong ? 'rgba(242,240,234,0.6)' : 'rgba(242,240,234,0.25)';
@@ -782,8 +811,11 @@
       }
       if (tool === 'road') { this.drawRoadTool(ctx); return; }
       // сторожевая башня: видно, где жители под защитой
-      if (tool === 'guard') for (const gi of g.guards()) this.guardZone(ctx, gi, false);
-      if (tool === 'guard' && h && h.x >= 0 && h.y >= 0 && h.x < w.W && h.y < w.H) this.guardZone(ctx, h.y * w.W + h.x, true);
+      if (tool === 'guard') for (const gi of g.guards()) this.guardZone(ctx, gi, false, g.guardRadius(g.bldAt.get(gi)));
+      if (tool === 'guard' && h && h.x >= 0 && h.y >= 0 && h.x < w.W && h.y < w.H) {
+        const hi = h.y * w.W + h.x;
+        this.guardZone(ctx, hi, true, g.guardRadius({ syn: g.synPartners('guard', [hi], -1).length }));
+      }
       if (!h) return;
       const { x, y } = h;
       if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
@@ -810,7 +842,12 @@
         const k = w.nodeAt[i], b = g.bldAt.get(i);
         let pair = -1;
         if (b && b.t === 'pier') { this.outline(ctx, x, y, '#f2f0ea'); return; }
-        if (b && b.t === 'guard') { this.guardZone(ctx, i, true); this.outline(ctx, x, y, '#f2f0ea'); return; }
+        if (b && b.t === 'guard') {
+          this.guardZone(ctx, i, !!b.w, g.guardRadius(b));
+          this.synOutline(ctx, g.synPartners(b.t, [i], i));
+          this.outline(ctx, x, y, '#f2f0ea');
+          return;
+        }
         if (k >= 0 && w.nodes[k].type === 'lair') {
           const R = 9;
           ctx.strokeStyle = 'rgba(238,90,82,0.35)';
@@ -819,6 +856,7 @@
         if (b && b.node >= 0) pair = w.nodes[b.node].i;
         else if (k >= 0) pair = g.claimedBy(k);
         if (pair >= 0) this.dashLine(ctx, i, pair);
+        if (b) this.synOutline(ctx, g.synPartners(b.t, g.tilesOf(i, b), i));
         if (k >= 0 || (b && G.BUILDINGS[b.t].worker)) this.outline(ctx, x, y, '#f2f0ea');
         else this.outline(ctx, x, y, 'rgba(242,240,234,0.35)');
       } else if (tool === 'demolish') {
@@ -838,6 +876,14 @@
         this.outline(ctx, x, y, chk.ok ? '#f2f0ea' : '#ee5a52', sz);
         // цена прямо у курсора; если мешает не цена — короткая причина
         this.label = { x, y, parts: chk.ok || chk.cost ? this.costParts(g.costOf(tool)) : [{ text: chk.reason, bad: true }] };
+        // соседство: золотом — с кем эта постройка сработается
+        if (chk.ok || chk.cost) {
+          const tiles = g.placeTiles(tool, i);
+          const own = g.synPartners(tool, tiles, -1), boosts = g.synBoosts(tool, tiles);
+          this.synOutline(ctx, own.concat(boosts.filter((a) => !own.includes(a))));
+          if (own.length) this.label.parts.push({ text: G.L(`соседи +${own.length}`, `neighbors +${own.length}`), good: true });
+          else if (boosts.length) this.label.parts.push({ text: G.L('усилит соседей', 'boosts neighbors'), good: true });
+        }
       }
     },
 
@@ -896,6 +942,13 @@
       this.outline(ctx, b % W, (b / W) | 0, 'rgba(242,240,234,0.7)');
     },
 
+    synOutline(ctx, anchors) {
+      const g = G.Game, W = g.w.W;
+      for (const a of anchors) {
+        const b = g.bldAt.get(a);
+        this.outline(ctx, a % W, (a / W) | 0, '#f2d16b', b && G.BUILDINGS[b.t].size === 2 ? 2 : 1);
+      }
+    },
     outline(ctx, x, y, col, size) {
       ctx.fillStyle = col;
       const X = x * TS, Y = y * TS, S = (size || 1) * TS;
@@ -993,7 +1046,7 @@
         if (p.text) {
           const tx = x + (p.icon ? is + 2 * dpr : 0);
           if (!bg) { ctx.fillStyle = '#000'; ctx.fillText(p.text, tx + dpr * 1.5, cy + dpr * 1.5); }
-          ctx.fillStyle = p.bad ? '#ee7a72' : color;
+          ctx.fillStyle = p.bad ? '#ee7a72' : p.good ? '#f2d16b' : color;
           ctx.fillText(p.text, tx, cy);
         }
         x += ws[k] + gap;

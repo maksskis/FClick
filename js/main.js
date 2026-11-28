@@ -139,6 +139,12 @@
       R.addFloat(x, y - 10, G.L('Зверь убит', 'Beast shot'), { size: 14, life: 1.4 });
       for (let k = 0; k < 8; k++) R.sparks.push({ x: x + Math.random() * 8 - 4, y: y - 4 + Math.random() * 6, t: 0, life: 0.5, vy: -6, c: '#9a9893' });
     });
+    G.on('beastSlain', ({ x, y, kx, ky }) => {
+      G.Audio.crit();
+      (R.slashes = R.slashes || []).push({ x, y: y - 4, t: 0, flip: x < kx });
+      R.addFloat(x, y - 12, G.L('Король сразил зверя!', 'The king slew the beast!'), { size: 15, life: 1.6 });
+      for (let k = 0; k < 12; k++) R.sparks.push({ x: x + Math.random() * 10 - 5, y: y - 4 + Math.random() * 6, t: 0, life: 0.6, vy: -10, c: k % 3 ? '#f2d16b' : '#ffffff' });
+    });
     G.on('caveGone', (k) => { if (G.offline) { R.buildStatic(); R.redrawAll(); return; } R.collapseFx(k); G.Audio.build(); });
     // чудовище из руин
     G.on('monster', ({ k }) => {
@@ -253,6 +259,15 @@
     if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
     const i = y * w.W + x, rid = w.region[i];
     const [wx, wy] = R.screenToWorld(cx, cy);
+    // клик рукой по зверю: король бежит на помощь
+    const beast = R.tool === 'hand' ? g.beastAt(wx, wy) : null;
+    if (beast) {
+      if (g.kingAttack(beast)) {
+        R.addFloat(beast.x, beast.y - 14, G.L('Король спешит на помощь!', 'The king rushes to help!'), { size: 14, life: 1.4 });
+        G.Audio.click();
+      }
+      return;
+    }
     if (rid < 0) { R.addFloat(wx, wy, G.L('Открытое море', 'Open sea'), { color: '#9a9893', size: 13 }); return; }
     if (!g.s.revealed[rid]) {
       const r = g.exploreClick(rid);
