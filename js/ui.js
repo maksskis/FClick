@@ -702,7 +702,7 @@
           return `<h4>${G.L('Нужны постройки рядом', 'Needs buildings nearby')}</h4>
             <div class="row">${G.L(`Область в ${w.regions[rid].hops} шагах от лагеря. Чтобы разведывать так далеко, рядом с ней (до ${G.EXPLORE_NEAR} клеток) должны стоять постройки — дома, мастерские, башни.`, `This area is ${w.regions[rid].hops} steps from the camp. To scout this far, buildings (houses, workshops, towers) must stand near it (within ${G.EXPLORE_NEAR} tiles).`)}</div>
             <div class="row bad">${G.L('Построек рядом', 'Buildings nearby')}: <b>${have} / ${need}</b></div>
-            <div class="row dim">${G.L('Дороги не считаются. Чем дальше от лагеря, тем больше построек нужно.', 'Roads do not count. The farther from the camp, the more buildings are needed.')}</div>`;
+            <div class="row dim">${G.L('Дороги не считаются, а самим постройкам дорога для этого не нужна. Чем дальше от лагеря, тем больше построек нужно. Когда выбрана постройка, подходящие клетки подсвечены золотом.', 'Roads do not count, and the buildings do not need a road for this. The farther from the camp, the more buildings are needed. With a building selected, the right tiles glow gold.')}</div>`;
         }
         if (!g.explorable(rid)) return `<div class="row dim">${G.L('Туман. Сначала разведайте соседние области.', 'Fog. Scout the neighbouring areas first.')}</div>`;
         const cost = g.exploreCost(rid), prog = g.s.progress[rid];

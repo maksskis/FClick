@@ -924,6 +924,12 @@
         }
       }
       if (tool === 'road') { this.drawRoadTool(ctx); return; }
+      // постройки здесь откроют разведку дальних областей — мягкая золотая подсветка
+      if (def && tool !== 'road') {
+        const m = g.nearBuildMask();
+        ctx.fillStyle = 'rgba(242,209,107,0.07)';
+        for (let i = 0; i < m.length; i++) if (m[i]) ctx.fillRect((i % w.W) * TS, ((i / w.W) | 0) * TS, TS, TS);
+      }
       // сторожевая башня: видно, где жители под защитой
       if (tool === 'guard') for (const gi of g.guards()) this.guardZone(ctx, gi, false, g.guardRadius(g.bldAt.get(gi)));
       if (tool === 'guard' && h && h.x >= 0 && h.y >= 0 && h.x < w.W && h.y < w.H) {

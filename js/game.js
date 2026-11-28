@@ -159,6 +159,25 @@
       }
       return this._nearCnt[rid];
     },
+    // клетки, где постройка засчитается для разведки областей, которым не хватает построек рядом
+    nearBuildMask() {
+      if (this._nbMask && this._nbKey === this._nearCnt && this._nbFront === this._front) return this._nbMask;
+      const w = this.w, W = w.W, H = w.H, R = G.EXPLORE_NEAR, m = new Uint8Array(W * H);
+      for (const r of w.regions) {
+        if (!this.needsBuild(r.id)) continue;
+        for (const t of r.tiles) {
+          const x = t % W, y = (t / W) | 0;
+          for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+            const nx = x + dx, ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+            const i = ny * W + nx;
+            if (!m[i] && this.isRevealedTile(i) && this.walkable(i)) m[i] = 1;
+          }
+        }
+      }
+      this._nbKey = this._nearCnt; this._nbFront = this._front;
+      return (this._nbMask = m);
+    },
     // соседняя область в пределах границы, но рядом мало построек
     needsBuild(rid) { return this.nextToOpen(rid) && this.w.regions[rid].hops <= this.exploreLimit() && this.nearCount(rid) < this.nearNeed(rid); },
     // соседняя область, но за границей — нужен уровень главного здания
