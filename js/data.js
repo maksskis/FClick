@@ -81,7 +81,8 @@
 
   // Здания. near — рядом (в радиусе 2 клеток) должна быть точка одного из типов
   G.BUILD_ORDER = ['road', 'house', 'sawmill', 'mason', 'kitchen', 'smokehouse', 'market', 'guard', 'mine', 'forge', 'manor', 'pier', 'tower', 'obelisk'];
-  // синергия построек: у постройки 1–2 вида партнёров; бонус за каждого рядом (вплотную или через клетку),
+  // синергия: мастерские усиливают ресурсы рядом (лесопилку — роща, каменотёса — камень…), дома, башни и усадьбы —
+  // постройки рядом. Бонус за каждый партнёр рядом (вплотную или через клетку),
   // но не больше двух — чтобы комбинации не разрастались
   G.SYN_MAX = 2;
   G.SYN_RANGE = 2; // синергия считается вплотную и через одну клетку
@@ -97,37 +98,37 @@
     sawmill: {
       name: 'Лесопилка', lvl: 2, cost: { wood: 20, stone: 10 }, near: ['tree'], worker: true,
       input: { wood: 2 }, output: { planks: 1 }, time: 4,
-      syn: { with: ['mason'], per: 0.15, kind: 'speed', ru: 'работает быстрее на 15%', en: 'works 15% faster' },
+      syn: { with: ['tree'], per: 0.15, kind: 'speed', ru: 'пилит быстрее на 15%', en: 'saws 15% faster' },
       desc: 'Перерабатывает дерево в доски. Ставится рядом с рощей.',
     },
     mason: {
       name: 'Каменотёс', lvl: 2, cost: { wood: 20, stone: 15 }, near: ['stone'], worker: true,
       input: { stone: 2 }, output: { blocks: 1 }, time: 5,
-      syn: { with: ['sawmill'], per: 0.15, kind: 'speed', ru: 'работает быстрее на 15%', en: 'works 15% faster' },
+      syn: { with: ['stone'], per: 0.15, kind: 'speed', ru: 'тешет камень быстрее на 15%', en: 'cuts stone 15% faster' },
       desc: 'Тешет камень в блоки. Ставится рядом с каменной глыбой.',
     },
     kitchen: {
       name: 'Кухня', lvl: 2, cost: { wood: 25, stone: 10 }, near: ['berry'], worker: true,
       input: { berries: 2 }, output: { meals: 1 }, time: 3.5,
-      syn: { with: ['house'], per: 0.2, kind: 'speed', ru: 'готовит для соседей на 20% быстрее', en: 'cooks 20% faster for the neighbours' },
+      syn: { with: ['berry'], per: 0.2, kind: 'speed', ru: 'готовит быстрее на 20%', en: 'cooks 20% faster' },
       desc: 'Варит обеды из ягод: 2 ягоды (2 еды) → 1 обед (5 еды). Ставится рядом с ягодником.',
     },
     smokehouse: {
       name: 'Коптильня', lvl: 2, cost: { wood: 25, stone: 10 }, near: ['fish'], worker: true,
       input: { fish: 1 }, output: { smoked: 1 }, time: 2,
-      syn: { with: ['market'], per: 0.2, kind: 'speed', ru: 'коптит на 20% быстрее', en: 'smokes 20% faster' },
+      syn: { with: ['fish'], per: 0.2, kind: 'speed', ru: 'коптит быстрее на 20%', en: 'smokes 20% faster' },
       desc: 'Коптит рыбу: 1 рыба (1 еда) → 1 копчёная рыба (3 еды). Ставится у рыбного места.',
     },
     mine: {
       name: 'Шахта', lvl: 3, cost: { wood: 30, stone: 25 }, near: ['gold'], worker: true,
       input: { gold: 3 }, output: { ingots: 1 }, time: 10,
-      syn: { with: ['forge'], per: 0.15, kind: 'speed', ru: 'плавит на 15% быстрее', en: 'smelts 15% faster' },
+      syn: { with: ['gold'], per: 0.15, kind: 'speed', ru: 'плавит быстрее на 15%', en: 'smelts 15% faster' },
       desc: 'Переплавляет золото в слитки. Ставится рядом с золотой жилой.',
     },
     forge: {
       name: 'Кузница', lvl: 3, cost: { stone: 40, blocks: 10, ingots: 3 }, worker: true,
       input: { planks: 1, ingots: 1 }, output: { tools: 1 }, time: 10,
-      syn: { with: ['mine', 'sawmill'], per: 0.2, kind: 'speed', ru: 'куёт на 20% быстрее', en: 'forges 20% faster' },
+      syn: { with: ['gold', 'stone'], per: 0.2, kind: 'speed', ru: 'куёт быстрее на 20%', en: 'forges 20% faster' },
       desc: 'Выковывает инструменты из досок и слитков. Ставится где угодно.',
     },
     guard: {
@@ -138,11 +139,11 @@
     market: {
       name: 'Рынок', lvl: 2, cost: { wood: 40, stone: 20 }, water: true, worker: true,
       desc: 'Ставится у воды. Бартер ресурсов по курсу добычи. С торговцем может менять сам.',
-      syn: { with: ['house'], per: 0.25, kind: 'trade', ru: 'авто-обмен быстрее на 25%', en: 'auto-trade 25% faster' },
+      syn: { with: ['fish', 'berry'], per: 0.25, kind: 'trade', ru: 'авто-обмен быстрее на 25%', en: 'auto-trade 25% faster' },
     },
     pier: {
       name: 'Причал', lvl: 3, cost: { wood: 80, planks: 30, blocks: 10, smoked: 10 }, water: true, pier: true,
-      syn: { with: ['smokehouse', 'market'], per: 0.2, kind: 'loot', ru: 'добыча плаваний больше на 20%', en: 'voyage loot 20% bigger' },
+      syn: { with: ['fish'], per: 0.2, kind: 'loot', ru: 'добыча плаваний больше на 20%', en: 'voyage loot 20% bigger' },
       desc: 'Ставится у воды. Отправьте до 10 жителей в плавание: корабль уйдёт за горизонт и вернётся с добычей — или не вернётся.',
     },
     manor: { name: 'Усадьба', lvl: 3, cost: { planks: 10, blocks: 8, meals: 5 }, cap: 5, desc: 'Большой каменный дом. Нужна дорога.',

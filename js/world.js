@@ -261,6 +261,43 @@
           if (Math.hypot(dx, dy) + (G.hash(x, y, seed + 41) - 0.5) * 0.8 <= rad) { land[j] = 0; inland[j] = 1; }
         }
       }
+      // по воде не ходят: если река, пруд или пролив отрезали кусок суши — насыпаем брод или песчаную косу
+      // кратчайшим путём (меньше всего воды), чтобы до любой суши можно было дойти пешком
+      for (let guard = 0; guard < 120; guard++) {
+        const reach = new Uint8Array(N), q = [startPt];
+        reach[startPt] = 1;
+        for (let k = 0; k < q.length; k++) {
+          const c = q[k], cx = c % W, cy = (c / W) | 0;
+          for (const [dx, dy] of D4) {
+            const x = cx + dx, y = cy + dy;
+            if (!inb(x, y)) continue;
+            const j = idx(x, y);
+            if (!reach[j] && walk(j)) { reach[j] = 1; q.push(j); }
+          }
+        }
+        let lost = -1;
+        for (let i = 0; i < N; i++) if (walk(i) && !reach[i]) { lost = i; break; }
+        if (lost < 0) break;
+        // Дейкстра: шаг по суше почти бесплатный, по воде — дорогой, через гору — ещё дороже (перевал)
+        const dist = new Float32Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), hp = new G.Heap();
+        dist[lost] = 0; hp.push(0, lost);
+        let hit = -1;
+        while (hp.size) {
+          const c = hp.pop(), d = hp.lastKey;
+          if (d > dist[c]) continue;
+          if (reach[c]) { hit = c; break; }
+          const cx = c % W, cy = (c / W) | 0;
+          for (const [dx, dy] of D4) {
+            const x = cx + dx, y = cy + dy;
+            if (!inb(x, y)) continue;
+            const j = idx(x, y);
+            const nd = d + (mount[j] ? 3 : land[j] ? 0.01 : 1);
+            if (nd < dist[j]) { dist[j] = nd; prev[j] = c; hp.push(nd, j); }
+          }
+        }
+        if (hit < 0) break;
+        for (let c = hit; c !== -1; c = prev[c]) { if (!land[c]) { land[c] = 1; inland[c] = 0; } mount[c] = 0; }
+      }
     }
 
     // расстояние до суши (для мелководья) и до воды (для пляжей)
@@ -355,11 +392,11 @@
 
     // соседи — только через проходимые клетки; горы при этом достаются ближайшей области (видны вместе с ней)
     const nb = (a, b) => region[a] >= 0 && region[b] >= 0 && region[a] !== region[b] && !mount[a] && !mount[b];
-    const pairs = [];
+    const pairs = [], landPairs = [];
     for (let i = 0; i < N; i++) {
       const x = i % W, y = (i / W) | 0;
-      if (x + 1 < W && nb(i, i + 1)) pairs.push([region[i], region[i + 1]]);
-      if (y + 1 < H && nb(i, i + W)) pairs.push([region[i], region[i + W]]);
+      if (x + 1 < W && nb(i, i + 1)) { pairs.push([region[i], region[i + 1]]); if (walk(i) && walk(i + 1)) landPairs.push([region[i], region[i + 1]]); }
+      if (y + 1 < H && nb(i, i + W)) { pairs.push([region[i], region[i + W]]); if (walk(i) && walk(i + W)) landPairs.push([region[i], region[i + W]]); }
     }
     {
       const q = [];
@@ -375,10 +412,11 @@
       }
     }
     const regions = seeds.map((s, r) => ({
-      id: r, seed: s, tiles: [], land: 0, water: 0, mount: 0, neighbors: new Set(),
+      id: r, seed: s, tiles: [], land: 0, water: 0, mount: 0, neighbors: new Set(), landNb: new Set(),
       cx: 0, cy: 0, counts: [0, 0, 0, 0, 0, 0, 0], name: '',
     }));
     for (const [a, b] of pairs) { regions[a].neighbors.add(b); regions[b].neighbors.add(a); }
+    for (const [a, b] of landPairs) { regions[a].landNb.add(b); regions[b].landNb.add(a); }
     for (let i = 0; i < N; i++) {
       if (region[i] < 0) continue;
       const r = regions[region[i]];
@@ -465,14 +503,20 @@
       if (hall >= 0) break;
     }
     const hallTiles = [hall, hall + 1, hall + W, hall + W + 1];
-    // шаги от стартовой области и плотность тумана области (0.75 — редкий … 1.45 — очень густой)
+    // шаги от стартовой области — пешком по суше (через воду и горы не считаем);
+    // и плотность тумана области (0.75 — редкий … 1.45 — очень густой)
     for (const r of regions) r.hops = -1;
     regions[startRegion].hops = 0;
     {
       const q = [startRegion];
       for (let k = 0; k < q.length; k++) {
+        for (const n of regions[q[k]].landNb) if (regions[n].hops < 0) { regions[n].hops = regions[q[k]].hops + 1; q.push(n); }
+      }
+      // на всякий случай: куда пешком не дойти — считаем по любой границе
+      for (let k = 0; k < q.length; k++) {
         for (const n of regions[q[k]].neighbors) if (regions[n].hops < 0) { regions[n].hops = regions[q[k]].hops + 1; q.push(n); }
       }
+      for (const r of regions) if (r.hops < 0) r.hops = 1;
     }
     for (const r of regions) r.dens = 0.75 + G.hash(r.seed, 7, seed) * 0.7;
 

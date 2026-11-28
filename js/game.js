@@ -5,7 +5,7 @@
   // кто из работников ходит у своей постройки: стражник обходит башню, коптильщик и торговец носят товар
   const WORK_MOVE = { guard: 'patrol', smokehouse: 'shuttle', market: 'shuttle' };
   const SAVE_KEY = 'fclick_save_v2'; // v2: сброс всех сохранений (старое лежит под fclick_save_v1 и больше не читается)
-  const SAVE_V = 5; // v5: горы, реки и находки — остров из старой версии не совместим (престиж сохраняется)
+  const SAVE_V = 6; // v6: броды и косы, разведка только пешком по суше — остров из старой версии не совместим (престиж сохраняется)
 
   // --- простая шина событий
   const handlers = {};
@@ -98,10 +98,35 @@
       const maxH = this.w.maxHops || (this.w.maxHops = Math.max(...this.w.regions.map((r) => r.hops)));
       return Math.max(G.EXPLORE_LIMIT[0] + (L > 0.5 ? 2 : 1), Math.round(maxH * L) + 1);
     },
+    // разведать можно область, к которой ведёт открытая суша (или мост) от главного здания:
+    // сквозь горы и через воду король не ходит и не разведывает
     nextToOpen(rid) {
       if (rid < 0 || this.s.revealed[rid]) return false;
-      for (const n of this.w.regions[rid].neighbors) if (this.s.revealed[n]) return true;
-      return false;
+      return this.frontier().has(rid);
+    },
+    frontier() {
+      if (this._front) return this._front;
+      const w = this.w, W = w.W, H = w.H, N = W * H, front = new Set();
+      const seen = new Uint8Array(N), q = [];
+      const ok = (i) => this.isRevealedTile(i) && (this.walkable(i) || this.roads[i]);
+      for (const t of w.hallTiles) { seen[t] = 1; q.push(t); }
+      for (let k = 0; k < q.length; k++) {
+        const c = q[k], cx = c % W, cy = (c / W) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const x = cx + dx, y = cy + dy;
+          if (x < 0 || y < 0 || x >= W || y >= H) continue;
+          const j = y * W + x;
+          if (seen[j]) continue;
+          if (ok(j)) { seen[j] = 1; q.push(j); continue; }
+          const r = w.region[j];
+          if (r >= 0 && !this.s.revealed[r] && this.walkable(j)) front.add(r);
+        }
+      }
+      // запасной путь: если пешком больше некуда, а туман остался — по любой границе (чтобы не застрять)
+      if (!front.size) {
+        for (const r of w.regions) if (!this.s.revealed[r.id] && [...r.neighbors].some((n) => this.s.revealed[n])) front.add(r.id);
+      }
+      return (this._front = front);
     },
     explorable(rid) { return this.nextToOpen(rid) && this.w.regions[rid].hops <= this.exploreLimit(); },
     // соседняя область, но за границей — нужен уровень главного здания
@@ -149,8 +174,11 @@
         for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
           const nx = x + dx, ny = y + dy;
           if (nx < 0 || ny < 0 || nx >= W || ny >= w.H) continue;
-          const a = this.anchorOf(ny * W + nx);
+          const t2 = ny * W + nx, a = this.anchorOf(t2);
           if (a === self || seen.has(a)) continue;
+          // ресурс рядом (роща, камень, ягоды, рыба, золото) — для мастерских
+          const k = w.nodeAt[t2];
+          if (k >= 0 && sy.with.includes(w.nodes[k].type) && this.isRevealedTile(t2)) { seen.add(a); out.push(t2); continue; }
           const b = this.bldAt.get(a);
           if (!b || !b.on || !sy.with.includes(b.t)) continue;
           seen.add(a); out.push(a);
@@ -394,6 +422,7 @@
       }
       // постройки работают, только если к ним ведёт дорога от главного здания
       let cap = 0, workers = 0, towers = 0, obelisks = 0;
+      this._front = null; this._reach = null; // дороги и мосты могли открыть путь к новым областям
       for (const [i, b] of this.bldAt) b.on = b.t === 'hall' || this.tilesOf(i, b).some((t) => this.connected(t));
       // синергия: сколько подходящих работающих построек рядом (не больше SYN_MAX)
       let arrive = 0, scout = 0;
@@ -684,6 +713,7 @@
       const s = this.s;
       if (rid < 0 || rid === undefined || s.revealed[rid]) return;
       s.revealed[rid] = true;
+      this._front = null;
       s.progress[rid] = 0;
       if (s.target === rid) s.target = -1;
       let finds = 0;
@@ -1513,9 +1543,17 @@
       return { x: x * T + 2, y: y * T + 8, flip: false };
     },
 
+    // место у главного здания, откуда выходят жители: перед входом, а если там вода — на ближайшей суше рядом
     homePos() {
-      const w = this.w, T = G.TILE;
-      return { x: (w.hallX + 1) * T, y: (w.hallY + 2) * T + 4 };
+      const w = this.w, T = G.TILE, W = w.W;
+      if (w._home) return w._home;
+      const def = { x: (w.hallX + 1) * T, y: (w.hallY + 2) * T + 4 };
+      const ok = (x, y) => x >= 0 && y >= 0 && x < W && y < w.H && this.walkable(y * W + x) && !w.hallTiles.includes(y * W + x);
+      const hx = w.hallX, hy = w.hallY;
+      if (ok(hx, hy + 2) && ok(hx + 1, hy + 2)) return (w._home = def);
+      const cand = [[hx, hy + 2], [hx + 1, hy + 2], [hx - 1, hy + 1], [hx + 2, hy + 1], [hx - 1, hy], [hx + 2, hy], [hx - 1, hy + 2], [hx + 2, hy + 2], [hx, hy - 1], [hx + 1, hy - 1]];
+      for (const [x, y] of cand) if (ok(x, y)) return (w._home = { x: x * T + 8, y: y * T + 4 });
+      return (w._home = def);
     },
 
     makePerson(job) {
@@ -1649,6 +1687,15 @@
       }
     },
 
+    // клетки, до которых жители дойдут пешком от главного здания (пересчёт, когда меняются дороги и мосты)
+    walkReach() {
+      if (this._reach) return this._reach;
+      const h = this.homePos(), T = G.TILE, W = this.w.W;
+      const fl = this.flood(Math.floor(h.y / T) * W + Math.floor(h.x / T), false);
+      const r = new Uint8Array(fl.g.length);
+      for (let i = 0; i < r.length; i++) if (isFinite(fl.g[i])) r[i] = 1;
+      return (this._reach = r);
+    },
     wanderTarget() {
       const w = this.w, T = G.TILE;
       // бродят вокруг ратуши и домов, а чаще всего — гуляют по дорогам
@@ -1656,19 +1703,21 @@
       for (const [i, b] of this.bldAt) if (b.t === 'house' || b.t === 'manor') homes.push(i);
       const h = homes[Math.floor(Math.random() * homes.length)];
       const hx = h % w.W, hy = (h / w.W) | 0;
+      // гуляют только там, куда можно дойти пешком от главного здания (не за рекой без моста)
+      const reach = this.walkReach();
       if (Math.random() < 0.65) {
         for (let t = 0; t < 10; t++) {
           const x = hx + Math.floor(Math.random() * 15) - 7, y = hy + Math.floor(Math.random() * 11) - 5;
           if (x < 0 || y < 0 || x >= w.W || y >= w.H) continue;
           const i = y * w.W + x;
-          if (this.roads[i] && !this.isBridge(i)) return { x: x * T + 4 + Math.random() * 8, y: y * T + 6 + Math.random() * 4 };
+          if (this.roads[i] && !this.isBridge(i) && reach[i]) return { x: x * T + 4 + Math.random() * 8, y: y * T + 6 + Math.random() * 4 };
         }
       }
       for (let t = 0; t < 8; t++) {
         const x = hx + Math.floor(Math.random() * 7) - 3, y = hy + Math.floor(Math.random() * 5) - 2;
         if (x < 0 || y < 0 || x >= w.W || y >= w.H) continue;
         const i = y * w.W + x;
-        if (!this.walkable(i) || !this.isRevealedTile(i) || this.isBldTile(i)) continue;
+        if (!this.walkable(i) || !this.isRevealedTile(i) || this.isBldTile(i) || !reach[i]) continue;
         // клетки прямо над главным зданием визуально «на крыше» — туда не встаём
         if (y === w.hallY - 1 && x >= w.hallX && x <= w.hallX + 1) continue;
         return { x: x * T + 3 + Math.random() * 10, y: y * T + 6 + Math.random() * 4 };
@@ -1683,7 +1732,7 @@
     },
     // путь по клеткам (A*): по дороге шаг дешевле, чем по траве, — люди и король сами выбирают дороги.
     // Горы непроходимы, реки и пруды переходят вброд (дорого), постройки обходят
-    // цена шага на клетку i (0 — нельзя): горы непроходимы никогда, море — только у начала и конца пути
+    // цена шага на клетку i (0 — нельзя): горы непроходимы, по воде не ходят — реку переходят только по мосту
     stepCost(i, a, b, revealedOnly) {
       const w = this.w;
       if (w.mount[i]) return 0;
@@ -1693,7 +1742,6 @@
       }
       if (this.roads[i]) return 1;
       if (w.land[i]) return this.bldAt.has(i) ? 4 : w.nodeAt[i] >= 0 ? 3.5 : 2.6;
-      if (w.inland[i]) return 6;
       return i === a || i === b ? 6 : 0;
     },
     tilePath(a, b, revealedOnly) {
@@ -1749,7 +1797,7 @@
     },
     // куда король может встать: открытая проходимая клетка, до которой есть путь
     kingCanStand(fl, i) {
-      return isFinite(fl.g[i]) && this.walkable(i) && this.isRevealedTile(i) && !this.hallSet.has(i) && !this.big.has(i);
+      return isFinite(fl.g[i]) && (this.walkable(i) || this.roads[i]) && this.isRevealedTile(i) && !this.hallSet.has(i) && !this.big.has(i);
     },
     // путь короля по найденным путям; дойти нельзя — null (сквозь горы и туман не идёт)
     kingPath(fl, to, endX, endY) {
@@ -1779,7 +1827,24 @@
       const W = this.w.W, T = G.TILE;
       p.tx = x; p.ty = y;
       const a = Math.floor(p.y / T) * W + Math.floor(p.x / T), b = Math.floor(y / T) * W + Math.floor(x / T);
-      const tiles = Math.abs(p.x - x) + Math.abs(p.y - y) > T ? this.tilePath(a, b, false) : null;
+      let tiles = Math.abs(p.x - x) + Math.abs(p.y - y) > T ? this.tilePath(a, b, false) : null;
+      if (!tiles && Math.abs(p.x - x) + Math.abs(p.y - y) > T) {
+        // туда пешком не дойти (за рекой без моста, за горами) — идёт как можно ближе
+        const fl = this.flood(a, false), w = this.w;
+        let best = -1, bd = Infinity;
+        const bx = b % W, by = (b / W) | 0;
+        for (let i = 0; i < w.land.length; i++) {
+          if (!isFinite(fl.g[i]) || !(this.walkable(i) || this.roads[i]) || this.hallSet.has(i) || this.big.has(i)) continue;
+          const d = ((i % W) - bx) ** 2 + (((i / W) | 0) - by) ** 2;
+          if (d < bd) { bd = d; best = i; }
+        }
+        if (best >= 0) {
+          p.tx = (best % W) * T + 4 + Math.random() * 8; p.ty = (best / W | 0) * T + 6 + Math.random() * 3;
+          tiles = [];
+          for (let c = best; c !== -1; c = fl.prev[c]) { tiles.push(c); if (c === a) break; }
+          tiles.reverse(); tiles.push(best);
+        } else { p.tx = p.x; p.ty = p.y; }
+      }
       p.path = tiles ? tiles.slice(1, -1).map((c) => ({ x: (c % W) * T + 4 + Math.random() * 8, y: ((c / W) | 0) * T + 6 + Math.random() * 4 })) : [];
     },
     // byPath — выбирать край, до которого ближе идти (сам), иначе — ближайший к месту клика
