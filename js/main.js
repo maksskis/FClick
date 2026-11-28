@@ -103,7 +103,7 @@
       const n = G.Game.w.nodes[e.k], x = n.x * TS + 8, y = n.y * TS;
       const lootParts = (o) => Object.keys(o).map((r) => ({ icon: 'ic_' + r, text: '+' + o[r] }));
       const lootHtml = (o) => Object.keys(o).map((r) => `<span class="cost">${ic('ic_' + r)}+${o[r]}</span>`).join(' ');
-      if (e.kind !== 'campStart') { R.buildStatic(); R.redrawAll(); }
+      if (e.kind !== 'campStart' && e.kind !== 'lairStart' && e.kind !== 'lairLose') { R.buildStatic(); R.redrawAll(); }
       if (G.offline) return;
       if (e.kind === 'chest') {
         G.Audio.coin(); puff(n.x, n.y);
@@ -121,12 +121,27 @@
           text: e.big ? G.L('Под истлевшим полом палатки король нашёл тайник.', 'Under the rotten floor of the tent the king found a hidden cache.') : G.L('Король собрал всё полезное, что осталось после прежних хозяев.', 'The king gathered everything useful the old owners left behind.'),
           loot: lootHtml(e.loot) });
         R.addFloat(x, y, '', { parts: lootParts(e.loot), size: 17, life: 2.2 });
+      } else if (e.kind === 'lairStart') {
+        G.Audio.tick();
+        R.addFloat(x, y, G.L('Король идёт зачищать логово…', 'The king goes to clear the lair…'), { size: 14, life: 1.8 });
+      } else if (e.kind === 'lairWin') {
+        G.Audio.coin(); puff(n.x, n.y);
+        G.UI.event({ title: G.L('Логово зачищено!', 'The lair is cleared!'),
+          text: G.L('Король выгнал зверей и забрал всё, что они натаскали в нору. Отсюда больше никто не выйдет.', 'The king drove the beasts out and took everything they had dragged into the den. Nothing will come out of here again.'),
+          loot: lootHtml(e.loot) });
+        R.addFloat(x, y, '', { parts: lootParts(e.loot), size: 17, life: 2.2 });
+      } else if (e.kind === 'lairLose') {
+        G.Audio.error();
+        G.UI.event({ title: G.L('Стая вырвалась!', 'The pack broke out!'), kind: 'bad',
+          text: G.L(`Король не справился — из логова выбежали ${G.BAL.wolves} волков. Они бегают и кусают жителей, пока живы. Сторожевые башни бьют их с одного выстрела, а король — с одного удара (клик по волку).`, `The king failed: ${G.BAL.wolves} wolves burst out of the lair. They run around biting settlers as long as they live. Watchtowers kill them with one shot, and so does the king with one blow (click a wolf).`) });
+        R.addFloat(x, y - 6, G.L('Волки!', 'Wolves!'), { size: 18, color: '#ee7a72', life: 2 });
       } else if (e.kind === 'campBeast') {
         G.Audio.error();
         G.UI.event({ title: G.L('Зверь в лагере!', 'A beast in the camp!'), kind: 'bad',
           text: G.L('В лагере жил зверь — король его разбудил. Зверь нападёт на жителей поблизости, если рядом нет сторожевой башни.', 'A beast lived in the camp and the king woke it. It will attack settlers nearby unless a watchtower is close.') });
       }
     });
+    G.on('shipOut', () => { if (!G.offline) { G.Audio.coin(); G.UI.toast(`${ic('ic_ship')} ${G.L('Вся команда на борту — корабль отплыл', 'The whole crew is aboard: the ship has sailed')}`); } });
     G.on('beast', ({ x, y }) => { if (!G.offline) R.addFloat(x, y - 10, G.L('Зверь!', 'A beast!'), { color: '#ee7a72', size: 15, life: 1.4 }); });
     G.on('beastKill', ({ x, y }) => {
       G.Audio.error();
@@ -321,6 +336,11 @@
         G.Audio.error();
         return;
       }
+      if (!r.ok && r.reason === 'build') {
+        R.addFloat(wx, wy, G.L(`Нужны постройки рядом: ${g.nearCount(rid)} / ${g.nearNeed(rid)}`, `Needs buildings nearby: ${g.nearCount(rid)} / ${g.nearNeed(rid)}`), { color: '#ee7a72', size: 14, life: 1.8 });
+        G.Audio.error();
+        return;
+      }
       if (!r.ok && r.reason === 'supply') { R.addFloat(wx, wy, r.text, { color: '#ee7a72', size: 15, life: 2 }); G.Audio.error(); return; }
       if (r.ok && r.paid) {
         // снарядили разведку: король идёт к области
@@ -328,6 +348,15 @@
         R.addCostFloat(wx, wy, r.paid);
         R.addFloat(wx, wy - 14, G.L('Разведка снаряжена', 'Scouting supplied'), { size: 15, life: 1.6 });
         G.Audio.coin();
+        return;
+      }
+      if (!r.ok && r.reason === 'walking') {
+        // король ещё не дошёл до области: идёт туда, разведка начнётся на месте
+        g.kingScout(rid, x, y);
+        if (performance.now() - (clickTile.walkAt || 0) > 900) {
+          clickTile.walkAt = performance.now();
+          R.addFloat(wx, wy, G.L('Король идёт сюда…', 'The king is on his way…'), { color: '#bdbab2', size: 13, life: 1 });
+        }
         return;
       }
       if (!r.ok && r.reason === 'fast') {
@@ -558,6 +587,12 @@
         return;
       }
       if (drag && drag.setStart && !drag.moved) { drag = null; return; } // начало выбрано — ждём второй клик
+      if (drag && !drag.moved && e.type === 'pointerup' && drag.button === 0 && R.kingMark && Math.hypot(e.clientX - R.kingMark.x, e.clientY - R.kingMark.y) < R.kingMark.r) {
+        // клик по стрелке у края — к королю
+        const kg = G.Game.king; R.cam.x = kg.x; R.cam.y = kg.y; R.clampCam(); G.Audio.tick();
+        drag = null;
+        return;
+      }
       if (drag && !drag.moved && e.type === 'pointerup' && drag.button === 0) {
         const [tx, ty] = R.screenToTile(e.clientX, e.clientY);
         clickTile(tx, ty, e.clientX, e.clientY);
@@ -603,6 +638,8 @@
       const k = e.key.toLowerCase();
       const tiers = { '4': 2, '5': 3, '6': 4, '7': 5 };
       if (tiers[k]) { G.UI.toggleTier(tiers[k]); return; }
+      // C (С) — к королю
+      if (k === 'c' || k === 'с') { const kg = G.Game.king; if (kg) { R.cam.x = kg.x; R.cam.y = kg.y; R.clampCam(); } return; }
       if (map[k]) { G.UI.setTool(map[k]); return; }
       if (e.key === 'Escape') { if (R.roadStart >= 0) cancelRoad(); else G.UI.setTool('hand'); return; }
       if (e.key === '+' || e.key === '=') R.zoomAt(R.cssW / 2, R.cssH / 2, 1.2);

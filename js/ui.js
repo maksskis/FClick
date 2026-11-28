@@ -669,6 +669,13 @@
             <div class="row">${G.L(`Область в ${w.regions[rid].hops} шагах от лагеря. Сейчас разведчики ходят на ${g.exploreLimit()}.`, `This area is ${w.regions[rid].hops} steps from the camp. Scouts now go ${g.exploreLimit()} steps.`)}</div>
             <div class="row bad">${G.L('Нужно главное здание', 'Needs main building')} ${G.roman(L)}: ${G.HALL[L - 1].name}</div>`;
         }
+        if (g.needsBuild(rid)) {
+          const have = g.nearCount(rid), need = g.nearNeed(rid);
+          return `<h4>${G.L('Нужны постройки рядом', 'Needs buildings nearby')}</h4>
+            <div class="row">${G.L(`Область в ${w.regions[rid].hops} шагах от лагеря. Чтобы разведывать так далеко, рядом с ней (до ${G.EXPLORE_NEAR} клеток) должны стоять постройки — дома, мастерские, башни.`, `This area is ${w.regions[rid].hops} steps from the camp. To scout this far, buildings (houses, workshops, towers) must stand near it (within ${G.EXPLORE_NEAR} tiles).`)}</div>
+            <div class="row bad">${G.L('Построек рядом', 'Buildings nearby')}: <b>${have} / ${need}</b></div>
+            <div class="row dim">${G.L('Дороги не считаются. Чем дальше от лагеря, тем больше построек нужно.', 'Roads do not count. The farther from the camp, the more buildings are needed.')}</div>`;
+        }
         if (!g.explorable(rid)) return `<div class="row dim">${G.L('Туман. Сначала разведайте соседние области.', 'Fog. Scout the neighbouring areas first.')}</div>`;
         const cost = g.exploreCost(rid), prog = g.s.progress[rid];
         const finds = w.regionNodes[rid].some((n) => G.NODES[w.nodes[n].type].find && !g.findUsed(n));
@@ -689,7 +696,7 @@
         const left = Math.max(0, cost - prog), target = g.autoTarget() === rid;
         return `<h4>${G.L('Неизведанная область', 'Unexplored area')}</h4>
           <div class="row">${G.L('Разведано', 'Scouted')}: <b>${Math.floor(prog)} / ${cost} ${G.L('с', 's')}</b></div>
-          <div class="row">${target ? G.L(`Король изучает её: ещё ≈ ${Math.ceil(left / g.autoRate())} с`, `The king is scouting it: ≈ ${Math.ceil(left / g.autoRate())} s left`) : G.L('Клик — король займётся этой областью', 'Click to send the king here')}</div>
+          <div class="row">${target && g.kingAt(rid) ? G.L(`Король изучает её: ещё ≈ ${Math.ceil(left / g.autoRate())} с`, `The king is scouting it: ≈ ${Math.ceil(left / g.autoRate())} s left`) : target ? G.L('Король идёт к области — разведка начнётся, когда он дойдёт', 'The king is walking there: scouting starts when he arrives') : G.L('Клик — король займётся этой областью', 'Click to send the king here')}</div>
           <div class="row dim">${G.L(`Клик сокращает на ${g.clickPower()} с`, `A click saves ${g.clickPower()} s`)}</div>${sight}`;
       }
       // при стройке подсказки не нужны: цена и причина видны прямо у курсора
@@ -703,10 +710,13 @@
         const n = w.nodes[k], def = G.NODES[n.type], used = g.findUsed(k);
         let body = `<h4>${icon(this.findIcon(k), 'big')} ${def.name}</h4><p>${def.desc}</p>`;
         if (n.type === 'relic' && !used) body += `<div class="row">${G.L('Даст', 'Gives')}: <b>+${g.relicPoints(k)}</b> ${icon('ic_star')}</div>`;
-        if (n.type === 'camp' && g.s.camp && g.s.camp.k === k) body += `<div class="row">${G.L(`Король обыскивает: ещё ${Math.ceil(g.s.camp.t)} с`, `The king is searching: ${Math.ceil(g.s.camp.t)} s left`)}</div>`;
-        if (n.type === 'lair') {
-          const guarded = g.guardedTile(n.i) !== null;
+        if (n.type === 'camp' && g.s.camp && g.s.camp.k === k) body += `<div class="row">${g.kingNearNode(k) ? G.L(`Король обыскивает: ещё ${Math.ceil(g.s.camp.t)} с`, `The king is searching: ${Math.ceil(g.s.camp.t)} s left`) : G.L('Король идёт к лагерю — обыск начнётся на месте', 'The king is walking to the camp: the search starts on site')}</div>`;
+        if (n.type === 'lair' && used) body += `<div class="row">${G.L('Логово зачищено — звери отсюда больше не выходят', 'The lair is cleared: no more beasts come out')}</div>`;
+        else if (n.type === 'lair') {
+          const guarded = g.guardedTile(n.i) !== null, cd = (g.s.lairCD[k] || 0) - g.s.stats.time, busy = g.s.lair && g.s.lair.k === k;
           body += `<div class="row ${guarded ? '' : 'bad'}">${guarded ? G.L('Под охраной сторожевой башни — звери не выходят', 'Guarded by a watchtower: no beasts come out') : G.L('Звери выходят примерно раз в 2 минуты', 'Beasts come out about every 2 minutes')}</div>`;
+          body += `<div class="row">${G.L(`Зачистка: ${G.BAL.lairClear} с на месте · удача ${Math.round((G.BAL.lairWin + 0.05 * g.skill('hunter')) * 100)}% — богатая добыча, иначе выбегут ${G.BAL.wolves} волков`, `Clearing: ${G.BAL.lairClear} s on site · ${Math.round((G.BAL.lairWin + 0.05 * g.skill('hunter')) * 100)}% success: rich loot, otherwise ${G.BAL.wolves} wolves burst out`)}</div>`;
+          body += `<div class="hint">${busy ? (g.kingNearNode(k) ? G.L(`Король зачищает: ещё ${Math.ceil(g.s.lair.t)} с`, `The king is clearing: ${Math.ceil(g.s.lair.t)} s left`) : G.L('Король идёт к логову', 'The king is walking to the lair')) : cd > 0 ? G.L(`Звери в ярости: снова через ${Math.ceil(cd)} с`, `The beasts are raging: again in ${Math.ceil(cd)} s`) : G.L('Клик — король зачистит логово', 'Click: the king clears the lair')}</div>`;
         } else body += `<div class="hint">${used ? G.L('Здесь уже пусто', 'Nothing left here') : n.type === 'camp' ? G.L('Клик — король обыщет лагерь', 'Click: the king searches the camp') : G.L('Клик — забрать', 'Click to take it')}</div>`;
         return head + body;
       }
@@ -951,7 +961,12 @@
       const sh = g.shipAt(this.marketI);
       const row = (label, body) => `<div class="mk-row"><div class="mk-lab">${label}</div><div class="mk-val">${body}</div></div>`;
       let body;
-      if (sh) {
+      if (sh && sh.board) {
+        const on = g.crewAboard(sh);
+        body = `<div class="mk-sec">${row(G.L('Корабль', 'Ship'), `<span class="mk-note">${G.L(`посадка: ${on} из ${sh.crew} чел.`, `boarding: ${on} of ${sh.crew} crew`)}</span>`)}
+          ${row('', `<div class="pr-bar"><i style="width:${Math.round((on / sh.crew) * 100)}%"></i></div>`)}</div>
+          <div class="mk-sec"><div class="dim">${G.L('Корабль ждёт, пока вся команда дойдёт до причала, и только потом отплывает.', 'The ship waits until the whole crew reaches the pier, and only then sails.')}</div></div>`;
+      } else if (sh) {
         const p = 1 - sh.t / sh.dur;
         body = `<div class="mk-sec">${row(G.L('Корабль', 'Ship'), `<span class="mk-note">${G.L(`в плавании: ${sh.crew} чел.`, `at sea: ${sh.crew} crew`)}</span>`)}
           ${row(G.L('Вернётся', 'Back in'), `<span class="mk-note">${G.L(`через ${Math.ceil(sh.t)} с`, `${Math.ceil(sh.t)} s`)}</span>`)}
@@ -1022,7 +1037,7 @@
         if (t.dataset.crew) { this.crew = G.clamp(this.crew + (t.dataset.crew === '+' ? 1 : -1), 1, G.BAL.pierMax); G.Audio.tick(); }
         else if (t.classList.contains('pr-go')) {
           const r = g.sendShip(this.marketI, this.crew);
-          if (r.ok) { G.Audio.coin(); this.toast(`${icon('ic_ship')} ${G.L(`Корабль отплыл: ${this.crew} чел.`, `The ship has sailed: ${this.crew} crew`)}`); G.emit('shipOut', this.marketI); }
+          if (r.ok) { G.Audio.coin(); this.toast(`${icon('ic_ship')} ${G.L(`Команда идёт на корабль: ${this.crew} чел.`, `The crew is boarding: ${this.crew}`)}`); }
           else { G.Audio.error(); if (r.reason) this.toast(r.reason, 'bad'); }
         } else if (t.dataset.side) { m[t.dataset.side] = t.dataset.r; G.Audio.tick(); }
         else if (t.dataset.amt) { this.mkAmt = isNaN(+t.dataset.amt) ? t.dataset.amt : +t.dataset.amt; G.Audio.tick(); }

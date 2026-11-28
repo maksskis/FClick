@@ -279,7 +279,7 @@
         for (let i = 0; i < N; i++) if (walk(i) && !reach[i]) { lost = i; break; }
         if (lost < 0) break;
         // Дейкстра: шаг по суше почти бесплатный, по воде — дорогой, через гору — ещё дороже (перевал)
-        const dist = new Float32Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), hp = new G.Heap();
+        const dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), hp = new G.Heap();
         dist[lost] = 0; hp.push(0, lost);
         let hit = -1;
         while (hp.size) {

@@ -469,6 +469,7 @@
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       this.drawRegionMarkers(ctx);
+      this.drawKingMarker(ctx);
       this.drawLabel(ctx);
       this.drawFloats(ctx, dt);
     },
@@ -509,13 +510,14 @@
         }
         face(n.x * TS, n.y * TS);
       }
-      // король обыскивает заброшенный лагерь
-      if (g.s.camp) {
-        const n = w.nodes[g.s.camp.k], x = n.x * TS, y = n.y * TS;
+      // король обыскивает заброшенный лагерь или зачищает логово (полоска растёт, только когда он на месте)
+      for (const [job, full, col] of [[g.s.camp, 12, '#ffd04a'], [g.s.lair, G.BAL.lairClear, '#ee5a52']]) {
+        if (!job) continue;
+        const n = w.nodes[job.k], x = n.x * TS, y = n.y * TS;
         ctx.fillStyle = '#0b0b0b';
         ctx.fillRect(x + 1, y + 15, 14, 3);
-        ctx.fillStyle = '#ffd04a';
-        ctx.fillRect(x + 2, y + 16, Math.round(12 * (1 - g.s.camp.t / 12)), 1);
+        ctx.fillStyle = col;
+        ctx.fillRect(x + 2, y + 16, Math.round(12 * (1 - job.t / full)), 1);
       }
       // катакомбы: житель внутри + сколько ему осталось
       for (const e of g.s.exp) {
@@ -637,6 +639,35 @@
       return { id: 'idle', f: 0 };
     },
 
+    // король за краем экрана: стрелка с короной у края, клик по ней — к королю
+    drawKingMarker(ctx) {
+      const k = G.Game.king;
+      this.kingMark = null;
+      if (!k) return;
+      const [sx, sy] = this.worldToScreen(k.x, k.y + 2);
+      const W = this.cssW, H = this.cssH, top = 70, bottom = H - 110, m = 26;
+      if (sx >= 0 && sx <= W && sy >= top - 20 && sy <= bottom + 40) return;
+      const cx = W / 2, cy = (top + bottom) / 2;
+      let dx = sx - cx, dy = sy - cy;
+      const s = Math.min((W / 2 - m) / Math.max(1e-3, Math.abs(dx)), ((bottom - top) / 2 - 6) / Math.max(1e-3, Math.abs(dy)));
+      const px = cx + dx * s, py = cy + dy * s, dpr = this.dpr, a = Math.atan2(dy, dx);
+      ctx.save();
+      ctx.translate(px * dpr, py * dpr);
+      ctx.fillStyle = 'rgba(10,10,10,0.88)';
+      ctx.fillRect(-15 * dpr, -15 * dpr, 30 * dpr, 30 * dpr);
+      ctx.strokeStyle = '#ffd04a'; ctx.lineWidth = dpr;
+      ctx.strokeRect(-14.5 * dpr, -14.5 * dpr, 29 * dpr, 29 * dpr);
+      // корона
+      ctx.fillStyle = '#ffd04a';
+      ctx.fillRect(-6 * dpr, -1 * dpr, 12 * dpr, 4 * dpr);
+      ctx.fillRect(-6 * dpr, -5 * dpr, 2 * dpr, 4 * dpr); ctx.fillRect(-1 * dpr, -6 * dpr, 2 * dpr, 5 * dpr); ctx.fillRect(4 * dpr, -5 * dpr, 2 * dpr, 4 * dpr);
+      // стрелка в сторону короля
+      ctx.rotate(a);
+      ctx.fillStyle = '#f2f0ea';
+      ctx.beginPath(); ctx.moveTo(19 * dpr, 0); ctx.lineTo(13 * dpr, -5 * dpr); ctx.lineTo(13 * dpr, 5 * dpr); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      this.kingMark = { x: px, y: py, r: 18 };
+    },
     drawKing(ctx) {
       const k = G.Game.king;
       if (!k) return;
@@ -656,11 +687,23 @@
     // корабль у причала: стоит рядом, в плавании уходит за край карты и возвращается
     shipRoute(i) {
       const w = G.Game.w, W = w.W, x = i % W, y = (i / W) | 0;
-      let sx = x, sy = y;
-      for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+      let sx = x, sy = y, dir = [0, 1];
+      for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
         const nx = x + dx, ny = y + dy;
-        if (nx >= 0 && ny >= 0 && nx < W && ny < w.H && !w.land[ny * W + nx]) { sx = nx; sy = ny; break; }
+        if (nx >= 0 && ny >= 0 && nx < W && ny < w.H && !w.land[ny * W + nx]) { sx = nx; sy = ny; dir = [dx, dy]; break; }
       }
+      // мостки уходят в воду на 1–2 клетки, корабль стоит у края
+      const walk = [];
+      for (let n = 1; n <= 3; n++) {
+        const nx = x + dir[0] * n, ny = y + dir[1] * n;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= w.H || w.land[ny * W + nx]) break;
+        walk.push(ny * W + nx);
+      }
+      const planks = walk.slice(0, Math.max(1, Math.min(2, walk.length - 1)));
+      const dock = walk[planks.length] !== undefined ? walk[planks.length] : walk[walk.length - 1];
+      if (dock !== undefined) { sx = dock % W; sy = (dock / W) | 0; }
+      this.pierWalk = this.pierWalk || {};
+      this.pierWalk[i] = { planks, dir };
       let dx = sx - x, dy = sy - y;
       if (!dx && !dy) dy = 1;
       const len = Math.hypot(dx, dy);
@@ -677,7 +720,8 @@
         const sh = g.s.ships.find((v) => v.i === i);
         const r = this.shipRoute(i);
         const bob = Math.sin(this.time * 2 + i) > 0 ? 0 : 1;
-        if (!sh) { this.drawShip(ctx, 'ship', r.sx, r.sy + bob, !r.flip); continue; }
+        this.drawPierWalk(ctx, i);
+        if (!sh || sh.board) { this.drawShip(ctx, 'ship', r.sx, r.sy + bob, !r.flip); continue; }
         let f, spr = 'ship', x, y, flip = r.flip;
         if (sh.t > 0) {
           f = 1 - sh.t / sh.dur;
@@ -695,6 +739,26 @@
         this.drawShip(ctx, spr, x, y + bob, flip);
       }
     },
+    // мостки причала: доски над водой и сваи
+    drawPierWalk(ctx, i) {
+      const pw = this.pierWalk && this.pierWalk[i], W = G.Game.w.W;
+      if (!pw) return;
+      const horiz = pw.dir[0] !== 0;
+      for (const t of pw.planks) {
+        const x = (t % W) * TS, y = ((t / W) | 0) * TS;
+        if (horiz) {
+          ctx.fillStyle = '#0b0b0b'; ctx.fillRect(x, y + 5, TS, 7);
+          ctx.fillStyle = '#9a6a44'; ctx.fillRect(x, y + 6, TS, 5);
+          ctx.fillStyle = '#6a4528'; for (let k = 3; k < TS; k += 4) ctx.fillRect(x + k, y + 6, 1, 5);
+          ctx.fillStyle = '#3a2616'; ctx.fillRect(x + 2, y + 11, 2, 3); ctx.fillRect(x + 11, y + 11, 2, 3);
+        } else {
+          ctx.fillStyle = '#0b0b0b'; ctx.fillRect(x + 4, y, 8, TS);
+          ctx.fillStyle = '#9a6a44'; ctx.fillRect(x + 5, y, 6, TS);
+          ctx.fillStyle = '#6a4528'; for (let k = 3; k < TS; k += 4) ctx.fillRect(x + 5, y + k, 6, 1);
+          ctx.fillStyle = '#3a2616'; ctx.fillRect(x + 3, y + 12, 2, 3); ctx.fillRect(x + 11, y + 12, 2, 3);
+        }
+      }
+    },
     drawShip(ctx, spr, x, y, flip) {
       const img = G.SPR[spr];
       if (flip) { ctx.save(); ctx.translate(Math.round(x) + 16, Math.round(y)); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0); ctx.restore(); }
@@ -705,7 +769,7 @@
     drawBeasts(ctx, dt) {
       const g = G.Game;
       for (const b of g.beasts) {
-        const spr = Math.floor(this.time * 9) % 2 ? 'beast2' : 'beast';
+        const spr = (b.wolf ? 'wolf' : 'beast') + (Math.floor(this.time * (b.wolf ? 11 : 9)) % 2 ? '2' : '');
         if (b.flip) { ctx.save(); ctx.translate(Math.round(b.x) + 8, Math.round(b.y) - 10); ctx.scale(-1, 1); ctx.drawImage(G.SPR[spr], 0, 0); ctx.restore(); }
         else ctx.drawImage(G.SPR[spr], Math.round(b.x) - 8, Math.round(b.y) - 10);
       }
@@ -1021,13 +1085,21 @@
       const font = (px) => `600 ${Math.round(px * dpr)}px "Rubik", system-ui, sans-serif`;
       const text = (t, x, y, col) => { ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(t, x + dpr, y + dpr); ctx.fillStyle = col; ctx.fillText(t, x, y); };
       for (const r of w.regions) {
-        const ex = g.explorable(r.id), blocked = !ex && g.beyondLimit(r.id);
-        if (!ex && !blocked) continue;
+        const ex = g.explorable(r.id), blocked = !ex && g.beyondLimit(r.id), build = !ex && !blocked && g.needsBuild(r.id);
+        if (!ex && !blocked && !build) continue;
         let [sx, sy] = this.worldToScreen(r.labelX * TS + 8, r.labelY * TS + 8);
         sx *= dpr; sy *= dpr;
         if (sx < -80 || sy < -80 || sx > this.canvas.width + 80 || sy > this.canvas.height + 80) continue;
         const k = z * dpr;
         ctx.imageSmoothingEnabled = false;
+        // рядом мало построек: домик и «есть / нужно»
+        if (build) {
+          ctx.globalAlpha = hoverRid === r.id ? 1 : 0.6;
+          ctx.drawImage(G.SPR.ic_house, Math.round(sx - 4 * k), Math.round(sy - 9 * k), 8 * k, 8 * k);
+          ctx.font = font(12);
+          text(`${g.nearCount(r.id)}/${g.nearNeed(r.id)}`, sx, sy + 12 * dpr, '#ee7a72');
+          continue;
+        }
         // за границей разведки: какой уровень главного здания нужен
         if (blocked) {
           ctx.globalAlpha = hoverRid === r.id ? 0.9 : 0.45;
