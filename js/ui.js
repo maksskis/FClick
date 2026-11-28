@@ -36,7 +36,7 @@
   const offRoad = (g) => [...g.bldAt.values()].some((b) => b.t !== 'hall' && !b.on);
   const WORKSHOPS = ['sawmill', 'mason', 'kitchen', 'smokehouse', 'mine', 'forge'];
   const anySyn = (g) => [...g.bldAt.values()].some((b) => b.on && b.syn > 0);
-  // соседство: итог бонуса для n соседей
+  // синергия: итог бонуса для n построек рядом
   const synEffect = (sy, n) => {
     const v = Math.round(sy.per * n * 100);
     switch (sy.kind) {
@@ -81,7 +81,7 @@
     { id: 'guardw', when: (g) => [...g.bldAt.values()].some((b) => b.t === 'guard' && b.on && !b.w), done: (g) => g.guards().length > 0,
       ru: 'Башня пустует: кликните по ней, чтобы поставить стражника. Без жителя она не защищает.', en: 'The tower is empty: click it to place a guard. Without a settler it protects nobody.' },
     { id: 'syn', when: (g) => g.countOf('house') >= 1 && g.s.pop >= 6, done: anySyn,
-      ru: 'Соседи помогают друг другу: дом рядом с домом ускоряет приход жителей, лесопилка рядом с каменоломней работает быстрее. Золотые точки на постройке — сколько бонусов работает (не больше двух).', en: 'Neighbours help each other: a house next to a house speeds up arrivals, a sawmill next to a quarry works faster. Gold dots on a building show how many bonuses work (two at most).' },
+      ru: 'Синергия: постройки рядом (вплотную или через клетку) усиливают друг друга. Дом рядом с домом ускоряет приход жителей, лесопилка рядом с каменотёсом работает быстрее. Золотые точки на постройке — сколько синергий работает (не больше двух).', en: 'Synergy: buildings close to each other (adjacent or one tile apart) boost each other. A house near a house speeds up arrivals, a sawmill near a stonecutter works faster. Gold dots on a building show how many synergies work (two at most).' },
     { id: 'workshop', when: (g) => g.s.hallLvl >= 2 && !WORKSHOPS.some((t) => g.countOf(t)), done: (g) => WORKSHOPS.some((t) => g.countOf(t)),
       ru: 'Мастерские — в меню 4: лесопилка делает доски из дерева, кухня — обеды из ягод. Ставьте их рядом с ресурсом.', en: 'Workshops are in menu 4: the sawmill makes planks, the kitchen cooks meals. Place them next to a resource.' },
     { id: 'ups', when: (g) => g.s.hallLvl >= 2 && g.upsAffordable() > 0 && !Object.keys(g.s.up).length, done: (g) => Object.keys(g.s.up).length > 0,
@@ -421,7 +421,7 @@
       if (d.cap) html += G.L(`<div class="row">Жильё: <b>+${g.capOf(t.id)}</b> мест, когда проведена дорога</div>`, `<div class="row">Housing: <b>+${g.capOf(t.id)}</b> places once a road leads here</div>`);
       if (d.syn) {
         const names = d.syn.with.map((n) => `<b>${G.BUILDINGS[n].name}</b>`).join(G.L(' или ', ' or '));
-        html += `<div class="row syn">${G.L('Соседство', 'Neighbours')}: ${names} ${G.L('вплотную', 'right next to it')} — ${G.L(d.syn.ru, d.syn.en)} ${G.L('за каждого', 'for each')}</div><div class="row dim">${G.L(`Не больше ${G.SYN_MAX} бонусов на постройку.`, `At most ${G.SYN_MAX} bonuses per building.`)}</div>`;
+        html += `<div class="row syn">${G.L('Синергия', 'Synergy')}: ${names} ${G.L('рядом или через клетку', 'adjacent or one tile away')} — ${G.L(d.syn.ru, d.syn.en)} ${G.L('за каждую', 'for each')}</div><div class="row dim">${G.L(`Не больше ${G.SYN_MAX} синергий на постройку.`, `At most ${G.SYN_MAX} synergies per building.`)}</div>`;
       }
       if (d.size === 2) html += `<div class="row">${G.L('Занимает 2×2 клетки', 'Takes 2×2 tiles')}${d.unique ? G.L(' · один на остров', ' · one per island') : ''}</div>`;
       if (d.unique && g.countOf(t.id)) html += `<div class="row">${G.L('Уже построен на этом острове', 'Already built on this island')}</div>`;
@@ -711,8 +711,8 @@
         if (def.cap) body += `<div class="row">${G.L('Жильё', 'Housing')}: <b>${b.on ? g.capOf(b.t) + capSyn : 0}</b> ${G.L('мест', 'places')}</div>`;
         if (def.syn) {
           const n = b.on ? b.syn || 0 : 0;
-          body += n ? `<div class="row syn">${G.L('Соседство', 'Neighbours')} <b>${n}/${G.SYN_MAX}</b>: ${synEffect(def.syn, n)}</div>`
-            : `<div class="row dim">${G.L('Соседство 0/' + G.SYN_MAX + ': поставьте рядом', 'Neighbours 0/' + G.SYN_MAX + ': place next to it')} ${def.syn.with.map((t) => G.BUILDINGS[t].name.toLowerCase()).join(G.L(' или ', ' or '))}</div>`;
+          body += n ? `<div class="row syn">${G.L('Синергия', 'Synergy')} <b>${n}/${G.SYN_MAX}</b>: ${synEffect(def.syn, n)}</div>`
+            : `<div class="row dim">${G.L('Синергия 0/' + G.SYN_MAX + ': поставьте рядом', 'Synergy 0/' + G.SYN_MAX + ': place nearby')} ${def.syn.with.map((t) => G.BUILDINGS[t].name.toLowerCase()).join(G.L(' или ', ' or '))}</div>`;
         }
         if (def.input) {
           const io = (o) => Object.keys(o).map((r) => `${o[r]} ${resIcon(r)}`).join(' ');

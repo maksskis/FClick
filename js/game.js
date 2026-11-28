@@ -2,6 +2,8 @@
 (function () {
   const G = (window.G = window.G || {});
   const B = G.BAL;
+  // кто из работников ходит у своей постройки: стражник обходит башню, коптильщик и торговец носят товар
+  const WORK_MOVE = { guard: 'patrol', smokehouse: 'shuttle', market: 'shuttle' };
   const SAVE_KEY = 'fclick_save_v2'; // v2: сброс всех сохранений (старое лежит под fclick_save_v1 и больше не читается)
   const SAVE_V = 5; // v5: горы, реки и находки — остров из старой версии не совместим (престиж сохраняется)
 
@@ -137,14 +139,14 @@
       return [i];
     },
     countOf(t) { let n = 0; for (const [, b] of this.bldAt) if (b.t === t) n++; return n; },
-    // соседи-партнёры вплотную к постройке (8 направлений); для стройки — какие соседи будут у клетки i
+    // синергия: партнёры рядом с постройкой — вплотную или через одну клетку; для стройки — какие будут у клетки i
     synPartners(type, tiles, self) {
       const sy = G.BUILDINGS[type] && G.BUILDINGS[type].syn, out = [];
       if (!sy) return out;
-      const w = this.w, W = w.W, seen = new Set();
+      const w = this.w, W = w.W, seen = new Set(), R = G.SYN_RANGE;
       for (const t of tiles) {
         const x = t % W, y = (t / W) | 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
           const nx = x + dx, ny = y + dy;
           if (nx < 0 || ny < 0 || nx >= W || ny >= w.H) continue;
           const a = this.anchorOf(ny * W + nx);
@@ -159,10 +161,10 @@
     synCount(i, b) { return this.synPartners(b.t, this.tilesOf(i, b), i).length; },
     // постройки рядом, которые новая постройка type на клетках tiles усилит (у них ещё есть место для бонуса)
     synBoosts(type, tiles) {
-      const w = this.w, W = w.W, out = [], seen = new Set();
+      const w = this.w, W = w.W, out = [], seen = new Set(), R = G.SYN_RANGE;
       for (const t of tiles) {
         const x = t % W, y = (t / W) | 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
           const nx = x + dx, ny = y + dy;
           if (nx < 0 || ny < 0 || nx >= W || ny >= w.H) continue;
           const a = this.anchorOf(ny * W + nx);
@@ -393,7 +395,7 @@
       // постройки работают, только если к ним ведёт дорога от главного здания
       let cap = 0, workers = 0, towers = 0, obelisks = 0;
       for (const [i, b] of this.bldAt) b.on = b.t === 'hall' || this.tilesOf(i, b).some((t) => this.connected(t));
-      // соседство: сколько подходящих работающих соседей вплотную (не больше SYN_MAX)
+      // синергия: сколько подходящих работающих построек рядом (не больше SYN_MAX)
       let arrive = 0, scout = 0;
       for (const [i, b] of this.bldAt) {
         b.syn = this.synCount(i, b);
@@ -948,7 +950,9 @@
         if (g !== null) {
           this.beasts.splice(n, 1);
           const W = this.w.W;
-          G.emit('beastShot', { x: b.x, y: b.y, tx: (g % W) * G.TILE + 8, ty: ((g / W) | 0) * G.TILE });
+          const gp = this.guardPerson(g);
+          G.emit('beastShot', { x: b.x, y: b.y, tx: gp ? gp.x + (gp.flip ? -4 : 4) : (g % W) * G.TILE + 8, ty: gp ? gp.y + 2 : ((g / W) | 0) * G.TILE });
+          if (gp) gp.flip = b.x < gp.x;
           continue;
         }
         let tx, ty;
@@ -1573,7 +1577,7 @@
         if (d < bd) { bd = d; best = p; }
       }
       if (!best) { best = this.makePerson(null); this.people.push(best); }
-      best.job = job; best.wait = 0;
+      best.job = job; best.wait = 0; best.act = null; best.pause = 0;
       this.goTo(best, jp.x, jp.y);
     },
 
@@ -1586,8 +1590,56 @@
       const idx = this.findPerson(job);
       if (idx < 0) return;
       const p = this.people[idx];
-      p.job = null; p.wait = 0.5; p.inside = false;
+      p.job = null; p.wait = 0.5; p.inside = false; p.act = null;
     },
+    // житель на месте работы. Стражник обходит башню с луком и останавливается прицелиться,
+    // коптильщик и торговец носят товар вдоль постройки, остальные работают на месте
+    workIdle(p, dt) {
+      const job = p.job;
+      if (job.kind !== 'bld') {
+        p.flip = this.jobPos(job).flip;
+        if (job.kind === 'cave' || job.kind === 'pier') p.inside = true;
+        return;
+      }
+      const b = this.bldAt.get(job.i), mode = b && b.on && !b.stalled ? WORK_MOVE[b.t] : null;
+      if (!mode) {
+        p.act = null;
+        const jp = this.jobPos(job);
+        if (Math.hypot(jp.x - p.x, jp.y - p.y) > 1) { p.tx = jp.x; p.ty = jp.y; p.path = []; }
+        else p.flip = jp.flip;
+        return;
+      }
+      p.act = mode;
+      p.pause = (p.pause || 0) - dt;
+      if (p.pause > 0) return;
+      const pts = this.workPoints(job.i, mode);
+      if (pts.length < 2) { p.pause = 2; return; }
+      // идём к соседней точке обхода, у краёв — разворот
+      let k = p.pi === undefined || p.pi >= pts.length ? 0 : p.pi;
+      p.dir = p.dir || 1;
+      if (k + p.dir < 0 || k + p.dir >= pts.length) p.dir = -p.dir;
+      k += p.dir;
+      p.pi = k;
+      p.tx = pts[k].x; p.ty = pts[k].y; p.path = [];
+      p.pause = mode === 'patrol' ? 1.6 + Math.random() * 2.4 : 0.6 + Math.random() * 0.8;
+    },
+    // точки обхода вокруг постройки: подковой спереди, только по свободной суше или дороге
+    workPoints(i, mode) {
+      const w = this.w, W = w.W, T = G.TILE, x = i % W, y = (i / W) | 0;
+      const ok = (px, py) => {
+        const tx = Math.floor(px / T), ty = Math.floor((py + 5) / T);
+        if (tx < 0 || ty < 0 || tx >= W || ty >= w.H) return false;
+        const t = ty * W + tx;
+        if (t === i) return true;
+        return (this.walkable(t) || this.roads[t]) && !this.isBldTile(t) && w.nodeAt[t] < 0 && this.isRevealedTile(t);
+      };
+      const ring = mode === 'patrol'
+        ? [[-4, 6], [-3, 15], [8, 17], [19, 15], [20, 6]]
+        : [[2, 8], [8, 11], [14, 8]];
+      return ring.map(([dx, dy]) => ({ x: x * T + dx, y: y * T + dy })).filter((q) => ok(q.x, q.y));
+    },
+    // стражник на посту: из его лука и летит стрела
+    guardPerson(i) { return this.people.find((p) => p.job && p.job.kind === 'bld' && p.job.i === i && !p.inside); },
     killPerson(job) {
       const idx = this.findPerson(job);
       if (idx >= 0) this.people.splice(idx, 1);
@@ -1911,7 +1963,7 @@
         const dx = tx - p.x, dy = ty - p.y;
         const d = Math.sqrt(dx * dx + dy * dy);
         const onRoad = this.roads[Math.floor(p.y / T) * W + Math.floor(p.x / T)];
-        const speed = (p.job ? 26 : p.arriving ? 18 : 9) * (onRoad ? 1.7 : 1);
+        const speed = (p.act ? 11 : p.job ? 26 : p.arriving ? 18 : 9) * (onRoad ? 1.7 : 1);
         if (d > 0.5) {
           const st = Math.min(d, speed * dt);
           p.x += (dx / d) * st; p.y += (dy / d) * st;
@@ -1923,11 +1975,8 @@
         } else {
           p.moving = false;
           p.arriving = false;
-          if (p.job) {
-            const jp = this.jobPos(p.job);
-            p.flip = jp.flip;
-            if (p.job.kind === 'cave' || p.job.kind === 'pier') p.inside = true;
-          } else {
+          if (p.job) this.workIdle(p, dt);
+          else {
             p.wait -= dt;
             if (p.wait <= 0) {
               const t = this.wanderTarget();

@@ -535,7 +535,7 @@
           }
         }
         if (b.w) face(x, y);
-        // соседство: золотые точки в правом нижнем углу — сколько бонусов работает (не больше двух)
+        // синергия: золотые точки в правом нижнем углу — сколько синергий работает (не больше двух)
         if (b.on && b.syn) {
           for (let k = 0; k < b.syn; k++) {
             const px = x + sz - 4 - k * 4, py = y + sz - 4;
@@ -574,17 +574,51 @@
         if (p.inside) continue;
         const ti = Math.floor(p.y / TS) * w.W + Math.floor(p.x / TS);
         if (ti < 0 || ti >= w.region.length || !g.s.revealed[w.region[ti]]) continue;
-        let frame, tool = null;
-        if (p.moving) frame = Math.abs(Math.floor(p.t * 6)) % 2;
-        else if (p.job) {
-          frame = 2 + (Math.abs(Math.floor(p.t * 3.2)) % 2);
-          if (p.job.kind === 'node') {
-            const type = w.nodes[p.job.k].type;
-            tool = type === 'berry' ? '#ee5a52' : type === 'fish' ? '#9a6a44' : '#9a9893';
-          } else tool = '#9a9893';
-        } else frame = 0;
-        G.drawPerson(ctx, Math.round(p.x), Math.round(p.y), frame, p.flip, tool);
+        const ps = this.poseOf(p);
+        const x = Math.round(p.x), y = Math.round(p.y);
+        // удар инструментом — щепки, крошка или искры
+        if (ps.chip && ps.f === 1 && p.pf === 0 && this.sparks.length < 400) {
+          const sx = x + (p.flip ? -5 : 5), sy = y + 5;
+          for (let k = 0; k < 3; k++) this.sparks.push({ x: sx + Math.random() * 3 - 1, y: sy - Math.random() * 2, t: 0, life: 0.35, vy: -10 - Math.random() * 8, c: ps.chip });
+        }
+        p.pf = ps.f;
+        G.drawWorker(ctx, x, y, ps.id, ps.f, p.flip, ps.c);
       }
+    },
+    // поза жителя: идёт, работает на ресурсе или у постройки (у каждой профессии свой инструмент)
+    poseOf(p) {
+      const g = G.Game, w = g.w, P = G.PAL;
+      const ph = (rate) => Math.abs(Math.floor(p.t * rate)) % 2;
+      const walkF = ph(6);
+      const job = p.job;
+      const b = job && job.kind === 'bld' ? g.bldAt.get(job.i) : null;
+      if (p.moving) {
+        if (p.act === 'patrol') return { id: 'bow', f: walkF };
+        if (p.act === 'shuttle') return { id: 'carry', f: walkF, c: b && b.t === 'smokehouse' ? P.o : P.P };
+        return { id: 'walk', f: walkF };
+      }
+      if (!job) return { id: 'idle', f: 0 };
+      if (job.kind === 'node') {
+        const type = w.nodes[job.k].type;
+        if (type === 'tree') return { id: 'axe', f: ph(3), chip: P.b };
+        if (type === 'stone') return { id: 'pick', f: ph(3), chip: P.W };
+        if (type === 'gold') return { id: 'pick', f: ph(3), c: P.y, chip: P.y };
+        if (type === 'berry') return { id: 'basket', f: ph(2) };
+        if (type === 'fish') return { id: 'rod', f: ph(0.8) };
+        return { id: 'idle', f: 0 };
+      }
+      if (!b || !b.on || (b.w && b.stalled)) return { id: 'idle', f: 0 };
+      switch (b.t) {
+        case 'guard': return { id: 'aim', f: ph(0.7) };
+        case 'sawmill': return { id: 'saw', f: ph(5) };
+        case 'mason': return { id: 'hammer', f: ph(3), chip: P.W };
+        case 'forge': return { id: 'hammer', f: ph(3.5), chip: P.o };
+        case 'mine': return { id: 'pick', f: ph(3), c: P.y, chip: P.y };
+        case 'kitchen': return { id: 'stir', f: ph(2) };
+        case 'smokehouse': return { id: 'carry', f: 2, c: P.o };
+        case 'market': return { id: 'carry', f: 2, c: P.P };
+      }
+      return { id: 'idle', f: 0 };
     },
 
     drawKing(ctx) {
@@ -876,13 +910,13 @@
         this.outline(ctx, x, y, chk.ok ? '#f2f0ea' : '#ee5a52', sz);
         // цена прямо у курсора; если мешает не цена — короткая причина
         this.label = { x, y, parts: chk.ok || chk.cost ? this.costParts(g.costOf(tool)) : [{ text: chk.reason, bad: true }] };
-        // соседство: золотом — с кем эта постройка сработается
+        // синергия: золотом — с кем эта постройка сработается
         if (chk.ok || chk.cost) {
           const tiles = g.placeTiles(tool, i);
           const own = g.synPartners(tool, tiles, -1), boosts = g.synBoosts(tool, tiles);
           this.synOutline(ctx, own.concat(boosts.filter((a) => !own.includes(a))));
-          if (own.length) this.label.parts.push({ text: G.L(`соседи +${own.length}`, `neighbors +${own.length}`), good: true });
-          else if (boosts.length) this.label.parts.push({ text: G.L('усилит соседей', 'boosts neighbors'), good: true });
+          if (own.length) this.label.parts.push({ text: G.L(`синергия +${own.length}`, `synergy +${own.length}`), good: true });
+          else if (boosts.length) this.label.parts.push({ text: G.L('синергия для соседей', 'synergy for neighbours'), good: true });
         }
       }
     },
