@@ -1579,27 +1579,30 @@
     },
     // путь по клеткам (A*): по дороге шаг дешевле, чем по траве, — люди и король сами выбирают дороги.
     // Горы непроходимы, реки и пруды переходят вброд (дорого), постройки обходят
+    // цена шага на клетку i (0 — нельзя): горы непроходимы никогда, море — только у начала и конца пути
+    stepCost(i, a, b, revealedOnly) {
+      const w = this.w;
+      if (w.mount[i]) return 0;
+      if (i !== b && i !== a) {
+        if (revealedOnly && !this.isRevealedTile(i)) return 0;
+        if (this.hallSet.has(i) || this.big.has(i)) return 0;
+      }
+      if (this.roads[i]) return 1;
+      if (w.land[i]) return this.bldAt.has(i) ? 4 : w.nodeAt[i] >= 0 ? 3.5 : 2.6;
+      if (w.inland[i]) return 6;
+      return i === a || i === b ? 6 : 0;
+    },
     tilePath(a, b, revealedOnly) {
       const w = this.w, W = w.W, H = w.H, N = W * H;
       if (a === b) return [b];
       if (a < 0 || b < 0 || a >= N || b >= N) return null;
-      const cost = (i) => {
-        if (i !== b && i !== a) {
-          if (revealedOnly && !this.isRevealedTile(i)) return 0;
-          if (this.hallSet.has(i) || this.big.has(i)) return 0;
-        }
-        if (this.roads[i]) return 1;
-        if (w.mount[i]) return 0;
-        if (w.land[i]) return this.bldAt.has(i) ? 4 : w.nodeAt[i] >= 0 ? 3.5 : 2.6;
-        if (w.inland[i]) return 6;
-        return i === a || i === b ? 6 : 0;
-      };
+      const cost = (i) => this.stepCost(i, a, b, revealedOnly);
       const bx = b % W, by = (b / W) | 0;
       const g = new Float32Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
       const heap = new G.Heap();
       g[a] = 0; heap.push(0, a);
       let n = 0, found = false;
-      while (heap.size && n++ < 5000) {
+      while (heap.size && n++ < N * 4) {
         const c = heap.pop(), f = heap.lastKey;
         if (c === b) { found = true; break; }
         const cx = c % W, cy = (c / W) | 0;
@@ -1618,13 +1621,54 @@
       for (let c = b; c !== -1; c = prev[c]) { out.push(c); if (c === a) break; }
       return out.reverse();
     },
-    kingPath(from, to, endX, endY) {
+    // все кратчайшие пути от клетки a по открытой земле (по тем же правилам, что tilePath)
+    flood(a, revealedOnly) {
+      const w = this.w, W = w.W, H = w.H, N = W * H;
+      const g = new Float32Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
+      if (a < 0 || a >= N) return { a, g, prev };
+      const heap = new G.Heap();
+      g[a] = 0; heap.push(0, a);
+      while (heap.size) {
+        const c = heap.pop(), f = heap.lastKey;
+        if (f > g[c] + 1e-6) continue;
+        const cx = c % W, cy = (c / W) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const x = cx + dx, y = cy + dy;
+          if (x < 0 || y < 0 || x >= W || y >= H) continue;
+          const j = y * W + x, s = this.stepCost(j, a, -1, revealedOnly);
+          if (!s) continue;
+          const ng = g[c] + s;
+          if (ng < g[j]) { g[j] = ng; prev[j] = c; heap.push(ng, j); }
+        }
+      }
+      return { a, g, prev };
+    },
+    // куда король может встать: открытая проходимая клетка, до которой есть путь
+    kingCanStand(fl, i) {
+      return isFinite(fl.g[i]) && this.walkable(i) && this.isRevealedTile(i) && !this.hallSet.has(i) && !this.big.has(i);
+    },
+    // путь короля по найденным путям; дойти нельзя — null (сквозь горы и туман не идёт)
+    kingPath(fl, to, endX, endY) {
       const W = this.w.W, T = G.TILE;
-      const tiles = this.tilePath(from, to, true);
+      if (!isFinite(fl.g[to])) return null;
+      const tiles = [];
+      for (let c = to; c !== -1; c = fl.prev[c]) { tiles.push(c); if (c === fl.a) break; }
+      tiles.reverse();
       const pts = [];
-      if (tiles) for (const c of tiles.slice(1, -1)) pts.push({ x: (c % W) * T + 8, y: ((c / W) | 0) * T + 6 });
+      for (const c of tiles.slice(1, -1)) pts.push({ x: (c % W) * T + 8, y: ((c / W) | 0) * T + 6 });
       pts.push({ x: endX, y: endY });
       return pts;
+    },
+    // ближайшая к точке (в клетках) клетка, куда король может дойти
+    kingNearest(fl, x, y) {
+      const w = this.w, W = w.W;
+      let best = -1, bd = Infinity;
+      for (let i = 0; i < w.land.length; i++) {
+        if (!this.kingCanStand(fl, i)) continue;
+        const d = ((i % W) - x) ** 2 + (((i / W) | 0) - y) ** 2 + fl.g[i] * 0.001;
+        if (d < bd) { bd = d; best = i; }
+      }
+      return best;
     },
     // житель идёт к точке по дорогам (если они есть по пути)
     goTo(p, x, y) {
@@ -1634,52 +1678,59 @@
       const tiles = Math.abs(p.x - x) + Math.abs(p.y - y) > T ? this.tilePath(a, b, false) : null;
       p.path = tiles ? tiles.slice(1, -1).map((c) => ({ x: (c % W) * T + 4 + Math.random() * 8, y: ((c / W) | 0) * T + 6 + Math.random() * 4 })) : [];
     },
-    kingScout(rid, cx, cy) {
+    // byPath — выбирать край, до которого ближе идти (сам), иначе — ближайший к месту клика
+    kingScout(rid, cx, cy, byPath) {
       const w = this.w, W = w.W, k = this.king, T = G.TILE;
       if (!k) return;
+      const fl = this.flood(this.kingTile(), true);
       let best = -1, bd = Infinity, dir = [0, 0];
-      for (const i of w.regions[rid].tiles) {
+      const reg = w.regions[rid];
+      for (const i of reg.tiles) {
+        if (!this.walkable(i)) continue; // смотрит в область через проходимую клетку, а не через горы
         const x = i % W, y = (i / W) | 0;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const nx = x + dx, ny = y + dy;
           if (nx < 0 || ny < 0 || nx >= W || ny >= w.H) continue;
           const j = ny * W + nx;
-          if (!w.land[j] || !this.isRevealedTile(j)) continue;
-          const d = (nx - cx) ** 2 + (ny - cy) ** 2;
+          if (!this.kingCanStand(fl, j)) continue;
+          const d = byPath ? fl.g[j] : (nx - cx) ** 2 + (ny - cy) ** 2 + fl.g[j] * 0.001;
           if (d < bd) { bd = d; best = j; dir = [-dx, -dy]; }
         }
       }
-      if (best < 0) return;
+      if (best < 0) {
+        // к краю области не подойти (за горами или морем) — встаёт как можно ближе к ней
+        best = this.kingNearest(fl, reg.cx, reg.cy);
+        if (best < 0) return;
+        const ddx = reg.cx - (best % W), ddy = reg.cy - ((best / W) | 0);
+        dir = Math.abs(ddx) >= Math.abs(ddy) ? [Math.sign(ddx), 0] : [0, Math.sign(ddy)];
+      }
       // тот же край той же области — не дёргаемся
       if (k.rid === rid && k.stand >= 0) {
         const ddx = Math.abs((best % W) - (k.stand % W)), ddy = Math.abs(((best / W) | 0) - ((k.stand / W) | 0));
         if (ddx <= 1 && ddy <= 1) return;
       }
-      k.rid = rid; k.stand = best; k.dir = dir; k.mode = 'walk'; k.idleT = 0; k.dest = null;
       const ex = (best % W) * T + 8 + dir[0] * 4, ey = ((best / W) | 0) * T + 6 + dir[1] * 3;
-      k.path = this.kingPath(this.kingTile(), best, ex, ey);
+      const path = this.kingPath(fl, best, ex, ey);
+      if (!path) return;
+      k.rid = rid; k.stand = best; k.dir = dir; k.mode = 'walk'; k.idleT = 0; k.dest = null;
+      k.path = path;
     },
     // клик по пустому месту: король идёт туда по открытой суше и остаётся там
     kingGoto(wx, wy) {
       const w = this.w, W = w.W, T = G.TILE, k = this.king;
       if (!k) return false;
+      const fl = this.flood(this.kingTile(), true);
       let tile = Math.floor(wy / T) * W + Math.floor(wx / T);
-      if (!this.walkable(tile) || !this.isRevealedTile(tile)) {
-        // вода или горы — к ближайшей открытой суше
-        let best = -1, bd = Infinity;
-        for (let i = 0; i < w.land.length; i++) {
-          if (!this.walkable(i) || !this.isRevealedTile(i)) continue;
-          const d = ((i % W) * T + 8 - wx) ** 2 + (((i / W) | 0) * T + 8 - wy) ** 2;
-          if (d < bd) { bd = d; best = i; }
-        }
-        if (best < 0) return false;
-        tile = best;
+      if (!this.kingCanStand(fl, tile)) {
+        // вода, горы или не дойти — к ближайшей клетке, куда можно дойти
+        tile = this.kingNearest(fl, wx / T - 0.5, wy / T - 0.5);
+        if (tile < 0) return false;
         wx = (tile % W) * T + 8; wy = ((tile / W) | 0) * T + 12;
       }
       // точка внутри клетки, ноги — там, куда кликнули
       const tx = (tile % W) * T, ty = ((tile / W) | 0) * T;
       const ex = G.clamp(wx, tx + 3, tx + 13), ey = G.clamp(wy, ty + 8, ty + 15) - 6;
-      k.path = this.kingPath(this.kingTile(), tile, ex, ey);
+      k.path = this.kingPath(fl, tile, ex, ey) || [];
       k.mode = 'goto'; k.rid = -1; k.stand = -1; k.idleT = 0; k.stayT = 0;
       k.dest = { x: ex, y: ey + 6 };
       return true;
@@ -1719,15 +1770,20 @@
         if (k.fail === t && k.retry > 0) return;
         const kt = this.kingTile();
         k.rid = -1;
-        this.kingScout(t, kt % this.w.W, (kt / this.w.W) | 0);
+        this.kingScout(t, kt % this.w.W, (kt / this.w.W) | 0, true);
         if (k.rid !== t) { k.fail = t; k.retry = 1.5; }
         return;
       }
       // всё открыто — король возвращается к главному зданию
       if (k.mode !== 'home' && k.mode !== 'idle') {
-        const h = this.homePos(), T = G.TILE, w = this.w;
-        const tile = Math.floor(h.y / T) * w.W + Math.floor(h.x / T);
-        k.path = this.kingPath(this.kingTile(), tile, h.x - 12, h.y);
+        const h = this.homePos(), T = G.TILE, w = this.w, W = w.W;
+        const fl = this.flood(this.kingTile(), true);
+        let tile = Math.floor(h.y / T) * W + Math.floor((h.x - 12) / T), ex = h.x - 12, ey = h.y;
+        if (!this.kingCanStand(fl, tile)) {
+          tile = this.kingNearest(fl, (h.x - 12) / T, h.y / T);
+          ex = (tile % W) * T + 8; ey = ((tile / W) | 0) * T + 6;
+        }
+        k.path = (tile >= 0 && this.kingPath(fl, tile, ex, ey)) || [];
         k.mode = 'home'; k.rid = -1; k.stand = -1;
       }
     },
