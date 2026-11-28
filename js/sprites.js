@@ -1100,6 +1100,57 @@
     '.kkkkkkkkkkkkkk.',
     '................',
   ];
+  // иконки новых навыков
+  S.ic_boot = [
+    '..kkk...',
+    '..kbk...',
+    '..kbk...',
+    '..kbkkk.',
+    '.kbbbbbk',
+    'kbbbbbbk',
+    'kBBBBBBk',
+    'kkkkkkkk',
+  ];
+  S.ic_lair = [
+    '..kkkk..',
+    '.kddddk.',
+    'kddkkddk',
+    'kdkrkrdk',
+    'kdkkkkdk',
+    'kdkkkkdk',
+    'kddddddk',
+    'kkkkkkkk',
+  ];
+  S.ic_guard = [
+    '.kk.....',
+    'kbbk..k.',
+    'kb.k.kwk',
+    'kb..kwk.',
+    'kb.kwk..',
+    'kbkwk...',
+    'kbbk....',
+    '.kk.....',
+  ];
+  S.ic_market = [
+    'kkkkkkkk',
+    'krwrwrwk',
+    'kkkkkkkk',
+    '.kbkkbk.',
+    '.kb..bk.',
+    '.kbyybk.',
+    '.kbbbbk.',
+    '.kkkkkk.',
+  ];
+  S.ic_hall = [
+    '....kw..',
+    '...kk...',
+    '..kggk..',
+    '.kggggk.',
+    'kggggggk',
+    'kwwkkwwk',
+    'kwwkkwwk',
+    'kkkkkkkk',
+  ];
   // синергия: золотая искра
   S.ic_syn = [
     '...kk...',

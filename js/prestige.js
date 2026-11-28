@@ -76,13 +76,18 @@
       const cost = lvl < s.max ? G.skillCost(id, lvl) : null;
       let state = '';
       if (st === 'max') state = `<div class="row">${G.L('Изучено полностью', 'Fully learned')}</div>`;
-      else if (st === 'locked') state = `<div class="row dim">${G.L('Изучите соседний навык, чтобы открыть', 'Learn a neighbouring skill to unlock')}</div>`;
+      else if (st === 'locked') state = `<div class="row dim">${G.L('Изучите соседний навык, чтобы открыть', 'Learn a neighbouring skill to unlock')}</div>`
+        + (G.SKILL_ISLANDS(id) ? `<div class="row dim">${G.L(`И нужно колонизировать островов: ${G.SKILL_ISLANDS(id)}`, `Also needs colonized islands: ${G.SKILL_ISLANDS(id)}`)}</div>` : '');
+      else if (st === 'gated') state = `<div class="row bad">${G.L(`Откроется после ${G.SKILL_ISLANDS(id)} колонизированных островов (сейчас ${g.s.prestige.islands})`, `Unlocks after ${G.SKILL_ISLANDS(id)} colonized islands (now ${g.s.prestige.islands})`)}</div>`;
+      else if (st === 'excluded') state = `<div class="row bad">${G.L(`Выбран другой путь: ${G.SKILLS[s.excl].name}`, `Another path is chosen: ${G.SKILLS[s.excl].name}`)}</div>`;
       else state = `<div class="row ${g.s.prestige.points >= cost ? '' : 'bad'}">${G.L('Стоимость', 'Cost')}: <b>${cost}</b> ${'<img class="ic" src="' + G.ICON_URL.ic_star + '">'}</div>`
         + (g.canSpendSkills() ? '' : `<div class="row dim">${G.L('Изучить можно после колонизации острова', 'Can be learned once the island is colonized')}</div>`);
       const now = lvl > 0 ? `<div class="row">${G.L('Сейчас', 'Now')}: <b>${g.skillNow(id)}</b></div>` : '';
       const ring = G.SKILL_RING[id], mult = G.RING_MULT[ring];
-      const ringTxt = ring ? `<div class="region">${G.L('Кольцо', 'Ring')} ${ring}${mult > 1 ? ` · ${G.L('цена', 'cost')} ×${mult}` : ''}</div>` : '';
-      return `<h4>${s.name}</h4>${ringTxt}<p>${s.desc}</p><div class="row">${G.L('Уровень', 'Level')}: <b>${lvl} / ${s.max}</b></div>${now}${state}`;
+      const isl = G.SKILL_ISLANDS(id);
+      const ringTxt = ring ? `<div class="region">${G.L('Кольцо', 'Ring')} ${ring}${mult > 1 && !s.key ? ` · ${G.L('цена', 'cost')} ×${mult}` : ''}${isl ? ` · ${G.L('с острова', 'from island')} ${isl + 1}` : ''}</div>` : '';
+      const keyTxt = s.key ? `<div class="row syn"><b>${G.L('Ключевой навык', 'Keystone')}</b> — ${G.L('из пары можно взять только один', 'only one of the pair can be taken')}: ${G.SKILLS[s.excl].name}</div>` : '';
+      return `<h4>${s.name}</h4>${ringTxt}<p>${s.desc}</p>${keyTxt}<div class="row">${G.L('Уровень', 'Level')}: <b>${lvl} / ${s.max}</b></div>${now}${state}`;
     },
 
     layout() {
@@ -142,7 +147,7 @@
       for (const id in G.SKILLS) {
         const st = g.skillState(id), lvl = g.skill(id), s = G.SKILLS[id];
         const b = this.nodes[id];
-        b.className = 'skill ' + st + (lvl > 0 ? ' owned' : '') + (can && st === 'available' && p.points >= G.skillCost(id, lvl) ? ' afford' : '');
+        b.className = 'skill ' + st + (s.key ? ' key' : '') + (lvl > 0 ? ' owned' : '') + (can && st === 'available' && p.points >= G.skillCost(id, lvl) ? ' afford' : '');
         b.querySelector('.lvl').textContent = st === 'hidden' ? '' : `${lvl}/${s.max}`;
         for (const n of G.SKILL_NEIGHBORS[id]) {
           const key = id < n ? id + '|' + n : n + '|' + id;

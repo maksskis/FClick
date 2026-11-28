@@ -90,6 +90,10 @@
       ru: 'Мест больше нет. Постройте дом (клавиша 3) — в нём поселятся новые жители.', en: 'No free places. Build a house (key 3) for new settlers.' },
     { id: 'road', when: offRoad, done: (g) => g.countOf('house') > 0 && !offRoad(g),
       ru: 'Проведите дорогу от главного здания к постройке (клавиша 2) — без дороги она не работает.', en: 'Lead a road from the main building to the building (key 2): without a road it does not work.' },
+    { id: 'kingwalk', when: (g) => g.s.target >= 0 && g.isPaid(g.s.target) && !g.kingAt(g.s.target), done: (g) => g.revealedCount() >= 4,
+      ru: 'Король разведывает, только когда стоит у области — издалека он не видит. Пока он идёт, клики не помогают. Стрелка у края экрана покажет короля (клавиша C).', en: 'The king scouts only while standing next to the area: he can\'t see from afar. While he walks, clicks don\'t help. An arrow at the screen edge shows the king (key C).' },
+    { id: 'nearbuild', when: (g) => g.w.regions.some((r) => g.needsBuild(r.id)), done: (g) => g.w.regions.some((r) => r.hops >= 2 && g.s.revealed[r.id]),
+      ru: 'Дальние области открываются, только если рядом с ними стоят постройки (дома, мастерские, башни). Домик на туманной области показывает: сколько есть / сколько нужно.', en: 'Farther areas open only when buildings (houses, workshops, towers) stand near them. The house sign on a fogged area shows how many there are / are needed.' },
     { id: 'border', when: (g) => g.s.hallLvl === 1 && !g.w.regions.some((r) => g.explorable(r.id)) && g.w.regions.some((r) => g.beyondLimit(r.id)), done: (g) => g.s.hallLvl >= 2,
       ru: 'Дальше разведчики не пойдут: граница — 2 шага от лагеря. Улучшите главное здание кнопкой слева внизу.', en: 'The scouts go no further: the border is 2 steps from the camp. Upgrade the main building (bottom left).' },
     { id: 'hall', when: (g) => g.s.hallLvl === 1 && g.canAfford(g.costOfHall()), done: (g) => g.s.hallLvl >= 2,
@@ -101,7 +105,9 @@
     { id: 'camp', when: (g) => nodeOf(g, 'camp', (k) => !g.findUsed(k)), done: (g) => nodeOf(g, 'camp', (k) => g.findUsed(k)),
       ru: 'Заброшенный лагерь: кликните — король обыщет его. Там бывает сокровище… или зверь.', en: 'An abandoned camp: click it and the king will search it. There may be treasure… or a beast.' },
     { id: 'lair', when: (g) => nodeOf(g, 'lair', (k) => g.guardedTile(g.w.nodes[k].i) === null), done: (g) => nodeOf(g, 'lair', (k) => g.guardedTile(g.w.nodes[k].i) !== null),
-      ru: 'Логово зверей! Звери нападают на жителей рядом. Постройте возле него сторожевую башню (меню 4) и поставьте в неё жителя.', en: 'A beast lair! Beasts attack settlers nearby. Build a watchtower next to it (menu 4) and put a settler in it.' },
+      ru: 'Логово зверей! Король может зачистить его — кликните по логову: удача — богатая добыча, неудача — стая из 10 волков. Или поставьте рядом сторожевую башню с жителем.', en: 'A beast lair! The king can clear it: click the lair. Success brings rich loot, failure releases a pack of 10 wolves. Or build a watchtower with a settler next to it.' },
+    { id: 'wolves', when: (g) => g.beasts.some((b) => b.wolf), done: (g) => (g.s.stats.beasts || 0) >= 3,
+      ru: 'Волки! Жители рядом прячутся в домах, и пока волки живы, работа идёт вдвое медленнее. Кликайте по волкам — король сразит каждого с одного удара, башни тоже стреляют.', en: 'Wolves! Settlers nearby hide in houses, and while wolves live all work is half as fast. Click the wolves: the king slays each with one blow, towers shoot too.' },
     { id: 'beast', when: (g) => g.beasts.length > 0, done: (g) => (g.s.stats.beasts || 0) > 0,
       ru: 'Зверь напал на жителей! Кликните по нему — король прибежит и сразит его одним ударом.', en: 'A beast attacks your settlers! Click it and the king will run over and slay it with one blow.' },
     { id: 'guardw', when: (g) => [...g.bldAt.values()].some((b) => b.t === 'guard' && b.on && !b.w), done: (g) => g.guards().length > 0,
@@ -109,7 +115,29 @@
     { id: 'syn', when: (g) => g.countOf('house') >= 1 && g.s.pop >= 6, done: anySyn,
       ru: 'Синергия: мастерская рядом со своим ресурсом работает быстрее — лесопилка у рощи, каменотёс у глыбы, кухня у ягодника. Дом рядом с домом ускоряет приход жителей. Золотая искра на постройке — синергия работает.', en: 'Synergy: a workshop next to its resource works faster: a sawmill by a grove, a stonecutter by a boulder, a kitchen by a berry bush. A house next to a house speeds up arrivals. A gold sparkle on a building means its synergy works.' },
     { id: 'workshop', when: (g) => g.s.hallLvl >= 2 && !WORKSHOPS.some((t) => g.countOf(t)), done: (g) => WORKSHOPS.some((t) => g.countOf(t)),
-      ru: 'Мастерские — в меню 4: лесопилка делает доски из дерева, кухня — обеды из ягод. Ставьте их рядом с ресурсом.', en: 'Workshops are in menu 4: the sawmill makes planks, the kitchen cooks meals. Place them next to a resource.' },
+      ru: 'Мастерские — в меню 4: лесопилка делает доски из дерева, кухня у ягодника — варенье. Ставьте их рядом с ресурсом.', en: 'Workshops are in menu 4: the sawmill makes planks, the kitchen by a berry bush makes jam. Place them next to a resource.' },
+    { id: 'recipe', when: (g) => g.countOf('kitchen') + g.countOf('smokehouse') >= 1, done: (g) => g.countOf('kitchen') + g.countOf('smokehouse') >= 3,
+      ru: 'Мастерская делает то, рядом с чем стоит: кухня у ягодника — варенье, у рыбного места — обеды; коптильня у рыбы — копчёную рыбу, у крабовой отмели — крабовые палочки.', en: 'A workshop makes what it stands by: a kitchen by berries makes jam, by fish — meals; a smokehouse by fish smokes fish, by a crab shoal — crab sticks.' },
+    { id: 'crab', when: (g) => g.s.hallLvl >= 2 && nodeOf(g, 'crab') && !worked(g, 'crab'), done: (g) => worked(g, 'crab'),
+      ru: 'Крабовая отмель: коптильня рядом делает из крабов палочки (5 еды), а кухня у рыбного места — обеды из рыбы и палочек (9 еды, жители от них работают быстрее).', en: 'A crab shoal: a smokehouse next to it makes crab sticks (5 food), and a kitchen by fish cooks meals from fish and sticks (9 food, they make settlers work faster).' },
+    { id: 'market', when: (g) => g.countOf('market') > 0, done: () => false,
+      ru: 'Кликните по рынку — откроется обмен. У каждого рынка свои настройки, а рядом с ресурсом рынок обменивает его выгоднее и без комиссии.', en: 'Click the market to open trading. Every market has its own settings, and next to a resource it trades that resource better and fee-free.' },
+    { id: 'platinum', when: (g) => g.s.hallLvl >= 3 && nodeOf(g, 'platinum') && !worked(g, 'platinum'), done: (g) => worked(g, 'platinum'),
+      ru: 'Платина — у гор. Без неё не построить Ратушу, Цитадель и кузницу: поставьте жителя на платиновую жилу и проведите к ней дорогу.', en: 'Platinum lies by the mountains. Without it there is no Town hall, Citadel or forge: put a settler on a platinum vein and lead a road to it.' },
+    { id: 'forge', when: (g) => g.s.hallLvl >= 3 && !g.countOf('forge'), done: (g) => g.countOf('forge') > 0,
+      ru: 'Кузница (меню 5) ставится рядом с шахтой, лесопилкой или каменотёсом и делает инструменты из их товара. Инструменты нужны для Ратуши.', en: 'The forge (menu 5) stands next to a mine, sawmill or stonecutter and makes tools from their goods. Tools are needed for the Town hall.' },
+    { id: 'caves', when: (g) => g.s.hallLvl >= 2 && nodeOf(g, 'cave', (k) => !g.caveGone(k)), done: (g) => (g.s.exp || []).length > 0 || g.s.stats.caves > 0,
+      ru: 'Катакомбы: правый клик отправляет жителя вниз за добычей. Чем глубже, тем богаче — но житель может не вернуться.', en: 'Catacombs: a right click sends a settler down for loot. The deeper, the richer, but the settler may not come back.' },
+    { id: 'pier', when: (g) => g.countOf('pier') > 0, done: (g) => (g.s.stats.ships || 0) > 0,
+      ru: 'Причал: кликните по нему и выберите команду. Корабль дождётся, пока все сядут, уйдёт за горизонт и вернётся с добычей — или не вернётся.', en: 'The pier: click it and choose a crew. The ship waits until everyone is aboard, sails beyond the horizon and returns with loot, or never returns.' },
+    { id: 'tier4', when: (g) => g.s.hallLvl >= 4 && !['joinery', 'carver', 'jeweler'].some((t) => g.countOf(t)), done: (g) => ['joinery', 'carver', 'jeweler'].some((t) => g.countOf(t)),
+      ru: 'Ратуша открыла мастерские IV уровня (меню 6): столярня у лесопилки делает балки, камнерезня у каменотёса — колонны, ювелир у платины — украшения. Они нужны для Цитадели и обелиска.', en: 'The Town hall unlocked level IV workshops (menu 6): a joinery by a sawmill makes beams, a carver by a stonecutter — columns, a jeweler by platinum — jewels. They are needed for the Citadel and the obelisk.' },
+    { id: 'obelisk', when: (g) => g.s.hallLvl >= 5 && !g.countOf('obelisk'), done: (g) => g.countOf('obelisk') > 0,
+      ru: 'Обелиск (меню 7) ставится рядом с главным зданием и даёт +30% престижа при отплытии.', en: 'The obelisk (menu 7) stands next to the main building and gives +30% prestige when you sail.' },
+    { id: 'voyage', when: (g) => !!g.s.colonized, done: (g) => g.s.prestige.islands > 0,
+      ru: 'Остров открыт! Соберите запас для корабля (кнопка «Путешествие» сверху покажет, чего не хватает) и отплывайте — престиж откроет навыки.', en: 'The island is revealed! Gather the ship stores (the Voyage button at the top shows what is missing) and sail: prestige unlocks skills.' },
+    { id: 'skills', when: (g) => g.s.prestige.islands > 0 && g.s.prestige.points > 0 && Object.keys(g.s.prestige.skills).length <= 1, done: (g) => Object.keys(g.s.prestige.skills).length > 1,
+      ru: 'Паутина навыков (звезда сверху): дальние кольца открываются после 2, 4 и 6 островов, а на концах веток — пары ключевых навыков: можно взять только один из двух.', en: 'The skill web (the star at the top): far rings unlock after 2, 4 and 6 islands, and the branch tips hold keystone pairs: only one of each pair can be taken.' },
     { id: 'ups', when: (g) => g.s.hallLvl >= 2 && g.upsAffordable() > 0 && !Object.keys(g.s.up).length, done: (g) => Object.keys(g.s.up).length > 0,
       ru: 'Улучшения города (шестерёнка справа внизу) ускоряют добычу, мастерские и разведку короля.', en: 'Town upgrades (the gear, bottom right) speed up gathering, workshops and the king.' },
   ];
@@ -251,7 +279,7 @@
       }).join('');
       const eat = g.s.pop * g.foodPerResident();
       let extra = `<div class="row">${G.L('Жители едят', 'Settlers eat')}: <b>${eat.toFixed(2)}</b> ${G.L('еды', 'food')}${U}</div>`;
-      extra += `<div class="row dim">${G.L('Сначала обеды, потом еду посытнее — палочки, копчёную рыбу, варенье — и только потом рыбу, крабов и ягоды. За жителя платят простой едой, обедами — в последнюю очередь.', 'Meals first, then the more filling food (sticks, smoked fish, jam), and only then fish, crabs and berries. Settlers are paid for with simple food first, meals last.')}</div>`;
+      extra += `<div class="row dim">${G.L('Сначала обеды (они бодрят), потом простую еду — ягоды, рыбу, крабов, — и только когда её нет, варенье, копчёную рыбу и палочки: они нужны для стройки и снаряжения. За жителя платят простой едой, обедами — в последнюю очередь.', 'Meals first (they energize), then simple food (berries, fish, crabs), and only when it runs out jam, smoked fish and sticks: they are needed for building and supplies. Settlers are paid for with simple food first, meals last.')}</div>`;
       extra += `<div class="row ${g.fed > 0.05 ? '' : 'dim'}">${G.L('Сытость (доля обедов)', 'Fed (share of meals)')}: <b>${Math.round(g.fed * 100)}%</b> → ${G.L('работа', 'work')} +${Math.round(g.fedBonus() * g.fed * 100)}%</div>`;
       if (g.shipKeep()) extra += `<div class="row dim">${G.L('Запас для корабля: нужное для отплытия количество каждой еды не едят, пока есть другая', 'Ship stores: the amount of each food needed to sail is kept while there is other food')}</div>`;
       if (g.hungry) extra += `<div class="row bad">${G.L('Голод: еды нет, все работают вдвое медленнее', 'Hunger: no food, everyone works at half speed')}</div>`;
@@ -335,7 +363,7 @@
         <p>• ${G.L('Мастерские ставятся рядом с ресурсом, и что они делают, зависит от того, у чего стоят. Кузница, столярня и камнерезня — рядом с другими мастерскими.', 'Workshops stand next to a resource, and what they make depends on what they stand by. The forge, joinery and carver stand next to other workshops.')}</p>
         <p>• ${G.L('Дорога: протяните или кликните начало и конец — путь проложится сам.', 'Road: drag, or click the start and the end: the path lays itself.')}</p>
         <p>• ${G.L('Чтобы отплыть к новому острову, откройте весь остров и соберите запас для корабля (наведите на кнопку отплытия).', 'To sail to a new island, reveal the whole island and gather the ship stores (hover the sail button).')}</p>
-        <p class="dim">Мышь: перетаскивание — сдвиг карты, колесо — масштаб, ПКМ / Esc — отмена. Клавиши 1–0, K, F, M, P, X, WASD. На телефоне: двумя пальцами — сдвиг и масштаб, долгое нажатие на кнопку — подсказка.</p>`;
+        <p class="dim">${G.L('Мышь: левый клик — разведка и работа самому, правый — жители, перетаскивание — сдвиг карты, колесо — масштаб, Esc — отмена. Клавиши 1–7, K, F, M, P, G, X, C (к королю), WASD.', 'Mouse: left click scouts and works yourself, right click places settlers, drag moves the map, the wheel zooms, Esc cancels. Keys 1–7, K, F, M, P, G, X, C (to the king), WASD.')}</p>`;
     },
 
     updateTop() {
@@ -815,6 +843,7 @@
     // эффект улучшения в едином формате: «+20%», «−10%», у подзорной трубы — «+1.5 с/с»
     upEffect(id, lvl) {
       const d = G.UPGRADES[id];
+      if (d.step && d.unit) return '+' + d.step * lvl + ' ' + G.L(d.unit[0], d.unit[1]);
       if (d.step) return '+' + Math.round(d.step * lvl * 10) / 10 + G.L(' с/с', ' s/s');
       const v = d.pct * lvl;
       return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '%';
@@ -932,6 +961,7 @@
 
     // ---------- рынок: бартер и авто-обмен
     openMarket(i) {
+      G.Game.s.tips.market = true;
       this.marketI = i;
       this.mkKind = 'market';
       this.mkAmt = this.mkAmt || 10;

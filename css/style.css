@@ -449,3 +449,7 @@ body[data-tool="hand"] #world { cursor: pointer; }
 .syn-box.off .syn-head img.ic { opacity: 0.55; filter: grayscale(0.6); }
 .btn.mk-r.spec { box-shadow: inset 0 0 0 2px #f2d16b; }
 .mk-spec { margin: 0 0 8px; }
+/* навыки: закрыты числом островов, исключены выбором пары, ключевые */
+.skill.gated { opacity: .5; cursor: default; box-shadow: 0 -3px 0 0 #6a5a2a, 0 3px 0 0 #6a5a2a, -3px 0 0 0 #6a5a2a, 3px 0 0 0 #6a5a2a; }
+.skill.excluded { opacity: .25; cursor: default; filter: grayscale(1); }
+.skill.key { width: calc(var(--sk, 52px) * 1.2); height: calc(var(--sk, 52px) * 1.2); }

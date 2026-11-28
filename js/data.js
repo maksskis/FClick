@@ -234,7 +234,14 @@
     fair: { name: 'Ярмарка', icon: 'market', max: 4, cost: { gold: 30, planks: 20 }, grow: 2, pct: -4, pos: [2.5, 2], parent: 'cellars', desc: 'к комиссии рынка' },
     sieve: { name: 'Промывочные лотки', icon: 'ic_gold', max: 10, cost: { stone: 40, gold: 10 }, grow: 1.7, pct: 25, pos: [-2.5, 3], parent: 'picks', desc: 'к добыче золота' },
     nets: { name: 'Рыбацкие сети', icon: 'ic_fish', max: 10, cost: { wood: 40, fish: 20 }, grow: 1.7, pct: 20, pos: [-1.5, 3], parent: 'baskets', desc: 'к улову рыбы' },
-    torches: { name: 'Факелы', icon: 'ic_torch', max: 4, cost: { wood: 40, berries: 30 }, grow: 2, pct: -10, pos: [2.5, 3], parent: 'fair', desc: 'к опасности катакомб' },
+    cookware: { name: 'Медные котлы', icon: 'ic_jam', max: 10, cost: { planks: 20, ingots: 4 }, grow: 1.7, pct: 20, pos: [-0.5, 3], parent: 'bellows', desc: 'к скорости кухонь и коптилен' },
+    boots: { name: 'Сапоги короля', icon: 'ic_boot', max: 5, cost: { wood: 40, planks: 15 }, grow: 1.9, pct: 15, pos: [0.5, 3], parent: 'pavement', desc: 'к скорости короля', note: 'Король быстрее доходит до тумана, лагерей и логов.' },
+    bows: { name: 'Тисовые луки', icon: 'ic_guard', max: 2, cost: { wood: 80, planks: 30, tools: 3 }, grow: 2.5, step: 1, unit: ['клетка', 'tile'], pos: [1.5, 3], parent: 'lighthouse', desc: 'к радиусу сторожевых башен' },
+    scales: { name: 'Точные весы', icon: 'ic_market', max: 5, cost: { gold: 30, planks: 20 }, grow: 1.9, pct: 25, pos: [2.5, 3], parent: 'fair', desc: 'к скорости авто-обмена на рынке' },
+    drills: { name: 'Буры', icon: 'ic_platinum', max: 10, cost: { stone: 80, ingots: 6, tools: 2 }, grow: 1.75, pct: 20, pos: [-2.5, 4], parent: 'sieve', desc: 'к добыче платины' },
+    traps: { name: 'Крабовые ловушки', icon: 'ic_crabs', max: 10, cost: { wood: 40, crabs: 20 }, grow: 1.7, pct: 20, pos: [-1.5, 4], parent: 'nets', desc: 'к улову крабов' },
+    whetstone: { name: 'Точильный камень', icon: 'ic_tools', max: 10, cost: { blocks: 40, tools: 4, platinum: 2 }, grow: 1.8, pct: 20, pos: [-0.5, 4], parent: 'cookware', desc: 'к скорости мастерских IV уровня' },
+    torches: { name: 'Факелы', icon: 'ic_torch', max: 4, cost: { wood: 40, berries: 30 }, grow: 2, pct: -10, pos: [1.5, 4], parent: 'bows', desc: 'к опасности катакомб' },
   };
 
   // Баланс
@@ -278,33 +285,64 @@
   };
 
   // Паутина навыков престижа. pos — координаты в «узлах» относительно центра.
-  // Цена уровня: base · (кольцо) · grow^уровень — первые уровни дешёвые, последние дорогие
+  // Цена уровня: base · (кольцо) · grow^уровень. Дальние кольца открываются только после нескольких колонизированных
+  // островов (isl), а на концах веток — пары ключевых навыков: можно взять только один из двух (excl).
+  // Чтобы изучить всё, нужно около десяти островов
   G.SKILLS = {
     start: { name: 'Начало пути', icon: 'star', max: 1, cost: [1], pos: [0, 0], links: ['click', 'prod', 'settle', 'explore'],
       desc: 'Первый шаг капитана. +1 секунда разведки за клик и открывает паутину навыков.' },
 
+    // — Король: разведка, скорость, охота
     click: { name: 'Ускорение Короля', icon: 'hand', max: 25, base: 1, grow: 1.2, pos: [0, -1.15], links: ['crit', 'tireless'],
       desc: 'Каждый клик по туману сокращает разведку ещё на 1 секунду за уровень.' },
-    crit: { name: 'Удар кузнеца', icon: 'hammer', max: 10, base: 2, grow: 1.25, pos: [-0.85, -2], links: ['temper', 'legacy'],
+    crit: { name: 'Удар кузнеца', icon: 'hammer', max: 10, base: 2, grow: 1.25, pos: [-0.85, -2], links: ['temper', 'legacy', 'stride'],
       desc: '+3% шанс критического клика (×5) за уровень.' },
-    temper: { name: 'Закалка', icon: 'hammer', max: 10, base: 2, grow: 1.3, pos: [-1.1, -3], links: [],
+    temper: { name: 'Закалка', icon: 'hammer', max: 10, base: 2, grow: 1.3, pos: [-1.2, -3], links: [],
       desc: '+2 к множителю критического клика за уровень.' },
-    tireless: { name: 'Неутомимость', icon: 'eye', max: 20, base: 2, grow: 1.2, pos: [0.85, -2], links: ['masters', 'spelunk'],
+    tireless: { name: 'Неутомимость', icon: 'eye', max: 20, base: 2, grow: 1.2, pos: [0.85, -2], links: ['masters', 'spelunk', 'stride'],
       desc: 'Король сам разведывает быстрее: +0.5 секунды разведки в секунду за уровень.' },
+    stride: { name: 'Скороход', icon: 'boot', max: 10, base: 2, grow: 1.25, pos: [0, -2.85], links: ['hunter'],
+      desc: 'Король ходит на 10% быстрее за уровень — быстрее добирается до тумана, лагерей и логов.' },
+    hunter: { name: 'Охотник', icon: 'lair', max: 5, base: 3, grow: 1.4, pos: [0, -3.9], links: ['conqueror', 'champion'],
+      desc: 'Зачистка логова удаётся на 5% чаще за уровень.' },
+    conqueror: { name: 'Завоеватель', icon: 'map', max: 1, cost: [60], key: true, excl: 'champion', pos: [-0.62, -4.85], links: [],
+      desc: 'Ключевой навык (вместо «Защитника»): разведка на 30% дешевле, король разведывает на 2 с/с быстрее.' },
+    champion: { name: 'Защитник', icon: 'guard', max: 1, cost: [60], key: true, excl: 'conqueror', pos: [0.62, -4.85], links: [],
+      desc: 'Ключевой навык (вместо «Завоевателя»): зачистка логова +30% к удаче, при неудаче выбегает вдвое меньше волков.' },
+    spelunk: { name: 'Спелеологи', icon: 'torch', max: 10, base: 2, grow: 1.25, pos: [1.2, -3], links: [],
+      desc: 'В катакомбах опасность ниже на 5%, а добыча больше на 15% за уровень.' },
 
+    // — Добыча и мастерские
     prod: { name: 'Трудолюбие', icon: 'gear', max: 25, base: 1, grow: 1.2, pos: [1.15, 0], links: ['lumber', 'quarry', 'fishing'],
       desc: '+10% ко всей добыче за уровень.' },
     lumber: { name: 'Лесоруб', icon: 'wood', max: 20, base: 2, grow: 1.2, pos: [2, -0.85], links: ['masters'],
       desc: '+25% к добыче дерева за уровень.' },
     quarry: { name: 'Каменщик', icon: 'stone', max: 20, base: 2, grow: 1.2, pos: [2.3, 0], links: ['prospector', 'trade'],
       desc: '+25% к добыче камня за уровень.' },
-    prospector: { name: 'Старатель', icon: 'gold', max: 20, base: 2, grow: 1.2, pos: [3.3, 0], links: [],
+    prospector: { name: 'Старатель', icon: 'gold', max: 20, base: 2, grow: 1.2, pos: [3.3, 0], links: ['refiner'],
       desc: '+25% к добыче золота за уровень.' },
+    refiner: { name: 'Платинщик', icon: 'platinum', max: 10, base: 3, grow: 1.3, pos: [4.3, 0], links: ['abundance', 'artisans'],
+      desc: '+25% к добыче платины за уровень.' },
+    abundance: { name: 'Изобилие', icon: 'berries', max: 1, cost: [80], key: true, excl: 'artisans', pos: [5.2, -0.6], links: [],
+      desc: 'Ключевой навык (вместо «Ремесленников»): вся добыча на ресурсах +50%.' },
+    artisans: { name: 'Ремесленники', icon: 'planks', max: 1, cost: [80], key: true, excl: 'abundance', pos: [5.2, 0.6], links: [],
+      desc: 'Ключевой навык (вместо «Изобилия»): все мастерские работают на 50% быстрее.' },
     fishing: { name: 'Кормилец', icon: 'food', max: 20, base: 2, grow: 1.2, pos: [2, 0.85], links: ['carpenter', 'cook'],
-      desc: '+25% к сбору ягод и улову рыбы за уровень.' },
-    masters: { name: 'Мастера', icon: 'planks', max: 20, base: 3, grow: 1.2, pos: [1.9, -1.9], links: ['trade'],
+      desc: '+25% к сбору ягод, улову рыбы и крабов за уровень.' },
+    masters: { name: 'Мастера', icon: 'planks', max: 20, base: 3, grow: 1.2, pos: [1.9, -1.9], links: ['trade', 'toolsmith'],
       desc: '+20% к скорости переработки за уровень.' },
+    toolsmith: { name: 'Инструментальщик', icon: 'tools', max: 10, base: 3, grow: 1.25, pos: [2.95, -2.45], links: [],
+      desc: 'Кузница, столярня, камнерезня и ювелир работают на 15% быстрее за уровень.' },
+    trade: { name: 'Торговые связи', icon: 'ingots', max: 4, base: 2, grow: 1.5, pos: [3.15, -1], links: ['merchant'],
+      desc: 'Рынок берёт на 1% меньше за уровень. Вместе с Ярмаркой комиссия доходит до 0%.' },
+    merchant: { name: 'Купец', icon: 'market', max: 5, base: 3, grow: 1.35, pos: [4.15, -1.55], links: [],
+      desc: 'Обмен по специализации рынка ещё на 10% выгоднее за уровень.' },
+    cook: { name: 'Повара', icon: 'meals', max: 10, base: 2, grow: 1.25, pos: [3, 1.55], links: ['feast'],
+      desc: 'Обеды бодрят сильнее: ещё +10% к скорости сытых жителей за уровень.' },
+    feast: { name: 'Пиршество', icon: 'jam', max: 10, base: 3, grow: 1.25, pos: [4.05, 1.85], links: [],
+      desc: 'Кухни и коптильни работают на 15% быстрее за уровень.' },
 
+    // — Поселение: жители, дома, стройка, море
     settle: { name: 'Гостеприимство', icon: 'person', max: 10, base: 1, grow: 1.25, pos: [0, 1.15], links: ['spacious', 'carpenter', 'boats'],
       desc: '−6% к стоимости жителей за уровень.' },
     spacious: { name: 'Просторные дома', icon: 'house', max: 10, base: 2, grow: 1.3, pos: [-0.85, 2], links: ['pioneers', 'stock'],
@@ -315,11 +353,30 @@
       desc: 'Ресурсы рядом с дорогой от главного здания добываются быстрее (база +25%). +10% к этому бонусу за уровень.' },
     boats: { name: 'Быстрые лодки', icon: 'ship', max: 10, base: 1, grow: 1.25, pos: [0, 2.45], links: ['thrift', 'mariners'],
       desc: 'Новые жители приплывают на 10% быстрее за уровень.' },
-    mariners: { name: 'Мореходы', icon: 'ship', max: 10, base: 2, grow: 1.3, pos: [0.95, 3.85], links: [],
+    mariners: { name: 'Мореходы', icon: 'ship', max: 10, base: 2, grow: 1.3, pos: [0.95, 3.85], links: ['navigator'],
       desc: 'Плавания с причала: опасность ниже на 5%, добыча больше на 15% за уровень.' },
-    pioneers: { name: 'Первопроходцы', icon: 'person', max: 10, base: 3, grow: 1.3, pos: [-1.4, 2.9], links: [],
+    navigator: { name: 'Штурман', icon: 'map', max: 5, base: 3, grow: 1.35, pos: [1.9, 4.45], links: [],
+      desc: 'Плавания с причала короче на 10% за уровень.' },
+    pioneers: { name: 'Первопроходцы', icon: 'person', max: 10, base: 3, grow: 1.3, pos: [-1.4, 2.9], links: ['archers'],
       desc: '+1 житель в начале каждого нового острова за уровень.' },
+    archers: { name: 'Лучники', icon: 'guard', max: 3, base: 4, grow: 1.5, pos: [-2.05, 3.75], links: ['tamer'],
+      desc: '+1 к радиусу защиты сторожевых башен за уровень.' },
+    tamer: { name: 'Укротитель', icon: 'lair', max: 5, base: 3, grow: 1.35, pos: [-2.75, 4.55], links: [],
+      desc: 'Звери выходят из логов на 15% реже за уровень.' },
+    thrift: { name: 'Бережливость', icon: 'smoked', max: 10, base: 2, grow: 1.25, pos: [0, 3.5], links: ['founder', 'metropolis'],
+      desc: 'Жители едят на 5% меньше за уровень.' },
+    founder: { name: 'Основатель', icon: 'person', max: 1, cost: [70], key: true, excl: 'metropolis', pos: [-0.6, 4.5], links: [],
+      desc: 'Ключевой навык (вместо «Столицы»): жители дешевле на 30% и приплывают на 30% быстрее.' },
+    metropolis: { name: 'Столица', icon: 'house', max: 1, cost: [70], key: true, excl: 'founder', pos: [0.6, 4.5], links: [],
+      desc: 'Ключевой навык (вместо «Основателя»): +2 места в каждом доме и усадьбе.' },
+    found: { name: 'Фундамент', icon: 'house', max: 2, cost: [5, 25], pos: [2.35, 2.25], links: ['architect'],
+      desc: 'Новый остров начинается сразу с Хижины, на втором уровне — с Дома старосты.' },
+    architect: { name: 'Зодчий', icon: 'columns', max: 6, base: 3, grow: 1.3, pos: [3.4, 2.75], links: [],
+      desc: 'Постройки IV и V уровня и улучшения главного здания дешевле на 5% за уровень.' },
+    pavers: { name: 'Мостовщики', icon: 'road', max: 1, cost: [2], pos: [2.5, 3.45], links: [],
+      desc: 'Дорога стоит 1 камень за клетку вместо 2.' },
 
+    // — Наследие: разведка, находки, престиж
     explore: { name: 'Картограф', icon: 'map', max: 15, base: 1, grow: 1.22, pos: [-1.15, 0], links: ['stock', 'finds'],
       desc: '−5% к стоимости разведки за уровень.' },
     stock: { name: 'Запасливость', icon: 'wood', max: 10, base: 1, grow: 1.3, pos: [-2, 0.85], links: ['wind'],
@@ -328,25 +385,22 @@
       desc: 'На новом острове сразу открыта ещё одна соседняя область за уровень.' },
     finds: { name: 'Находки', icon: 'question', max: 20, base: 1, grow: 1.22, pos: [-2, -0.85], links: ['legacy'],
       desc: 'Каждая открытая область приносит +5 дерева, камня и ягод за уровень.' },
-    // Зоркость — сильный навык, поэтому на самом краю паутины (кольцо 4)
-    sight: { name: 'Зоркость', icon: 'eye', max: 1, cost: [4], pos: [-3.35, -0.5], links: [],
+    sight: { name: 'Зоркость', icon: 'eye', max: 1, cost: [4], pos: [-3.35, -0.5], links: ['chronicle', 'ancestry'],
       desc: 'Сквозь туман соседних областей видны спрятанные ресурсы.' },
+    chronicle: { name: 'Летописец', icon: 'star', max: 1, cost: [90], key: true, excl: 'ancestry', pos: [-4.35, -1.05], links: [],
+      desc: 'Ключевой навык (вместо «Родословной»): +5% очков престижа за каждый колонизированный остров (до +50%).' },
+    ancestry: { name: 'Родословная', icon: 'hall', max: 1, cost: [90], key: true, excl: 'chronicle', pos: [-4.35, 0.05], links: [],
+      desc: 'Ключевой навык (вместо «Летописца»): каждый остров начинается с +300 дерева, камня и ягод и с 10 платины.' },
     legacy: { name: 'Наследие', icon: 'star', max: 20, base: 2, grow: 1.22, pos: [-2.1, -1.95], links: ['sight', 'monument'],
       desc: '+10% очков престижа за уровень.' },
     monument: { name: 'Величие обелиска', icon: 'star', max: 10, base: 1, grow: 1.3, pos: [-2.45, -3.05], links: [],
       desc: 'Обелиск даёт ещё +10% очков престижа за уровень.' },
-    spelunk: { name: 'Спелеологи', icon: 'torch', max: 10, base: 2, grow: 1.25, pos: [0.75, -3.05], links: [],
-      desc: 'В катакомбах опасность ниже на 5%, а добыча больше на 15% за уровень.' },
-    trade: { name: 'Торговые связи', icon: 'ingots', max: 4, base: 2, grow: 1.5, pos: [3.15, -1], links: [],
-      desc: 'Рынок берёт на 1% меньше за уровень. Вместе с Ярмаркой комиссия доходит до 0%.' },
-    cook: { name: 'Повара', icon: 'meals', max: 10, base: 2, grow: 1.25, pos: [3, 1.55], links: [],
-      desc: 'Обеды бодрят сильнее: ещё +10% к скорости сытых жителей за уровень.' },
-    thrift: { name: 'Бережливость', icon: 'smoked', max: 10, base: 2, grow: 1.25, pos: [0, 3.5], links: [],
-      desc: 'Жители едят на 5% меньше за уровень.' },
-    found: { name: 'Фундамент', icon: 'house', max: 2, cost: [5, 25], pos: [2.35, 2.25], links: [],
-      desc: 'Новый остров начинается сразу с Хижины, на втором уровне — с Дома старосты.' },
-    pavers: { name: 'Мостовщики', icon: 'road', max: 1, cost: [2], pos: [2.5, 3.45], links: [],
-      desc: 'Дорога стоит 1 камень за клетку вместо 2.' },
+  };
+  // дальние кольца и ключевые навыки открываются после колонизации нескольких островов
+  G.SKILL_ISLANDS = (id) => {
+    const s = G.SKILLS[id], ring = G.SKILL_RING[id];
+    if (s.key) return 6;
+    return ring >= 4 ? 4 : ring >= 3 ? 2 : 0;
   };
 
   // Связи паутины в обе стороны
@@ -369,11 +423,11 @@
       }
     }
   }
-  G.RING_MULT = [1, 1, 3, 6, 10];
+  G.RING_MULT = [1, 1, 2, 3, 5, 8];
   G.skillCost = function (id, lvl) {
     const s = G.SKILLS[id];
     const base = s.cost ? s.cost[Math.min(lvl, s.cost.length - 1)] : s.base * Math.pow(s.grow || 1.2, lvl);
-    return Math.max(1, Math.round(base * (G.RING_MULT[G.SKILL_RING[id]] || 10)));
+    return Math.max(1, Math.round(base * (s.key ? 1 : G.RING_MULT[G.SKILL_RING[id]] || 24)));
   };
 
   // Имена областей

@@ -664,8 +664,10 @@
     // снаряжение разведки: чем дальше, тем больше разных ресурсов; виды выпадают случайно
     // (где-то нужна именно рыба, где-то — любая еда). Итоговую цену масштабирует игра
     // рыбу просят только там, куда можно дойти, уже открыв рыбное место поближе — иначе разведка встанет
-    let fishHop = 99;
+    let fishHop = 99, goldHop = 99;
     for (const n of nodes) if (n.type === 'fish') fishHop = Math.min(fishHop, regions[n.region].hops);
+    // золото и слитки просят только там, куда можно дойти, уже открыв золотую жилу поближе
+    for (const n of nodes) if (n.type === 'gold') goldHop = Math.min(goldHop, regions[n.region].hops);
     for (const r of regions) {
       const h = Math.max(1, r.hops), sz = 0.7 + Math.min(1, r.land / 30) * 0.6, sup = {};
       // 1 шаг — любая еда; дальше виды выпадают случайно
@@ -677,7 +679,7 @@
       const pools = [null, null, ['wood', 'stone'], ['wood', 'stone', 'gold', 'planks'], ['planks', 'blocks', 'gold', 'stone'], ['planks', 'blocks', 'ingots', 'tools', 'gold']];
       const k = { wood: 1.5, stone: 1.2, gold: 0.4, planks: 0.5, blocks: 0.4, ingots: 0.12, tools: 0.08 };
       const extra = h >= 2 ? (h >= 6 ? 2 : 1) : 0;
-      const pool = (pools[Math.min(h, 5)] || []).slice();
+      const pool = (pools[Math.min(h, 5)] || []).filter((x) => !((x === 'gold' || x === 'ingots') && goldHop >= h));
       for (let n = 0; n < extra && pool.length; n++) {
         const res = pool.splice(Math.floor(rnd() * pool.length), 1)[0];
         sup[res] = Math.max(1, Math.round((4 + 3 * h) * sz * k[res] * (0.8 + rnd() * 0.4)));

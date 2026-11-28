@@ -12,11 +12,12 @@
   G.on = (n, f) => (handlers[n] = handlers[n] || []).push(f);
   G.emit = (n, d) => (handlers[n] || []).forEach((f) => f(d));
 
-  const RES_SKILL = { wood: 'lumber', stone: 'quarry', gold: 'prospector', platinum: 'prospector', berries: 'fishing', fish: 'fishing', crabs: 'fishing' };
+  const RES_SKILL = { wood: 'lumber', stone: 'quarry', gold: 'prospector', platinum: 'refiner', berries: 'fishing', fish: 'fishing', crabs: 'fishing' };
   const RES_UP = { wood: 'axes', stone: 'picks', gold: 'sieve', platinum: 'drills', berries: 'baskets', fish: 'nets', crabs: 'traps' };
   const emptyRes = () => { const r = {}; for (const k of G.RES_ORDER) r[k] = 0; return r; };
-  // в каком порядке жители едят: сначала обеды (они бодрят), потом по сытности — до ягод
-  const EAT_ORDER = ['meals', 'sticks', 'smoked', 'jam', 'fish', 'crabs', 'berries'];
+  // в каком порядке жители едят: сначала обеды (они бодрят), потом простую еду — ягоды, рыбу, крабов,
+  // и только когда её нет — варенье, копчёную рыбу и палочки (они нужны для стройки, снаряжения и корабля)
+  const EAT_ORDER = ['meals', 'berries', 'fish', 'crabs', 'jam', 'smoked', 'sticks'];
   // чем платят за жителя: сначала простой едой, обеды — в последнюю очередь
   const PAY_ORDER = ['berries', 'fish', 'crabs', 'jam', 'smoked', 'sticks', 'meals'];
   // скидка округляется вниз — иначе на дешёвых вещах (10 → 9,2 → 10) её не видно
@@ -38,18 +39,19 @@
     critChance() { return 0.03 * this.skill('crit'); },
     critMult() { return B.critMult + 2 * this.skill('temper'); },
     // король разведывает сам: секунд разведки в секунду (+ башни и «Неутомимость»)
-    autoRate() { return B.kingRate + (this.towerScout || 0) + 0.5 * this.skill('tireless') + G.UPGRADES.spyglass.step * this.up('spyglass'); },
+    autoRate() { return B.kingRate + (this.towerScout || 0) + 0.5 * this.skill('tireless') + G.UPGRADES.spyglass.step * this.up('spyglass') + (this.skill('conqueror') ? 2 : 0); },
     up(id) { return (this.s && this.s.up && this.s.up[id]) || 0; },
     upPct(id) { const d = G.UPGRADES[id]; return d ? (d.pct / 100) * this.up(id) : 0; },
     // каждый уровень главного здания выше первого ускоряет добычу и мастерские
     hallGather() { return 1 + G.HALL_BONUS.gather * ((this.s.hallLvl || 1) - 1); },
     hallWork() { return 1 + G.HALL_BONUS.work * ((this.s.hallLvl || 1) - 1); },
-    prodMult(res) { return (1 + 0.1 * this.skill('prod')) * (1 + 0.25 * this.skill(RES_SKILL[res])) * (1 + this.upPct(RES_UP[res])) * this.hallGather(); },
+    prodMult(res) { return (1 + 0.1 * this.skill('prod')) * (1 + 0.25 * this.skill(RES_SKILL[res])) * (1 + this.upPct(RES_UP[res])) * this.hallGather() * (this.skill('abundance') ? 1.5 : 1); },
     processMult(type) {
       const hot = type === 'mine' || type === 'forge' ? 1 + this.upPct('bellows') : 1;
       const fine = G.BUILDINGS[type] && G.BUILDINGS[type].lvl === 4 ? 1 + this.upPct('whetstone') : 1;
-      const cook = type === 'kitchen' || type === 'smokehouse' ? 1 + this.upPct('cookware') : 1;
-      return (1 + 0.2 * this.skill('masters')) * (1 + this.upPct('carts')) * hot * fine * cook * this.hallWork();
+      const cook = type === 'kitchen' || type === 'smokehouse' ? (1 + this.upPct('cookware')) * (1 + 0.15 * this.skill('feast')) : 1;
+      const smith = type === 'forge' || type === 'joinery' || type === 'carver' || type === 'jeweler' ? 1 + 0.15 * this.skill('toolsmith') : 1;
+      return (1 + 0.2 * this.skill('masters')) * (1 + this.upPct('carts')) * hot * fine * cook * smith * this.hallWork() * (this.skill('artisans') ? 1.5 : 1);
     },
     roadBonus() { return B.roadBonus + 0.1 * this.skill('roads') + this.upPct('pavement'); },
     foodPerResident() { return B.foodPerResident * (1 + this.upPct('cellars')) * Math.pow(0.95, this.skill('thrift')); },
@@ -65,24 +67,25 @@
     hallName() { return this.hallDef().name; },
     // жители приходят сами раз в минуту (быстрее с «Быстрыми лодками» и маяком)
     autoInterval() { return 2 * this.arrivalTime(); },
-    arrivalTime() { return Math.max(5, B.arrivalTime * Math.pow(0.9, this.skill('boats')) * (1 - this.upPct('lighthouse')) * (1 - (this.arriveSyn || 0))); },
+    arrivalTime() { return Math.max(5, B.arrivalTime * Math.pow(0.9, this.skill('boats')) * (1 - this.upPct('lighthouse')) * (1 - (this.arriveSyn || 0)) * (this.skill('founder') ? 0.7 : 1)); },
     capOf(t) {
       if (t === 'hall') return this.hallDef().cap + this.skill('pioneers');
-      if (t === 'house') return G.BUILDINGS.house.cap + this.skill('spacious');
-      if (t === 'manor') return G.BUILDINGS.manor.cap + 2 * this.skill('spacious');
+      if (t === 'house') return G.BUILDINGS.house.cap + this.skill('spacious') + (this.skill('metropolis') ? 2 : 0);
+      if (t === 'manor') return G.BUILDINGS.manor.cap + 2 * this.skill('spacious') + (this.skill('metropolis') ? 2 : 0);
       return 0;
     },
     costOf(type) {
       const c = G.BUILDINGS[type].cost || {};
       if (type === 'road') return { stone: Math.max(1, c.stone - this.skill('pavers')) };
-      const k = 1 - 0.05 * this.skill('carpenter');
+      // Зодчий: постройки IV–V уровня дешевле
+      const k = (1 - 0.05 * this.skill('carpenter')) * ((G.BUILDINGS[type].lvl || 1) >= 4 ? 1 - 0.05 * this.skill('architect') : 1);
       const out = {};
       for (const r in c) out[r] = discount(c[r], k);
       return out;
     },
     // цена жителя в еде: растёт плавно (10 + 0.3·n²), платится любой едой
     callCost() {
-      const k = 1 - 0.06 * this.skill('settle');
+      const k = (1 - 0.06 * this.skill('settle')) * (this.skill('founder') ? 0.7 : 1);
       const n = Math.max(0, this.s.pop + this.s.queue.length - B.startPop);
       return discount(B.callBase + B.callQuad * n * n, k);
     },
@@ -93,7 +96,7 @@
     exploreCost(rid) {
       const r = this.w.regions[rid], n = this.w.regions.length;
       const base = (B.exploreBase + r.land * B.exploreLand + r.water * B.exploreWater) * (1 + B.exploreHop * r.hops) * r.dens;
-      const k = (1 + (B.exploreGrowth * (this.revealedCount() - 1)) / Math.max(1, n - 1)) * Math.pow(0.95, this.skill('explore')) * this.fogDensity();
+      const k = (1 + (B.exploreGrowth * (this.revealedCount() - 1)) / Math.max(1, n - 1)) * Math.pow(0.95, this.skill('explore')) * this.fogDensity() * (this.skill('conqueror') ? 0.7 : 1);
       return Math.max(3, Math.ceil(base * k));
     },
     fogDensity() { return 1 + B.islandGrowth * this.s.prestige.islands; },
@@ -238,7 +241,7 @@
     isRevealedTile(i) { const r = this.w.region[i]; return r >= 0 && !!this.s.revealed[r]; },
     obeliskBonus() { return G.BUILDINGS.obelisk.prestige + 0.1 * this.skill('monument'); },
     prestigeGain() {
-      const mult = 1 + 0.1 * this.skill('legacy') + this.obeliskBonus() * Math.min(1, this.obelisks);
+      const mult = 1 + 0.1 * this.skill('legacy') + this.obeliskBonus() * Math.min(1, this.obelisks) + (this.skill('chronicle') ? Math.min(0.5, 0.05 * this.s.prestige.islands) : 0);
       return Math.max(1, Math.floor((Math.pow(this.s.pop, 1.5) / 6) * mult));
     },
 
@@ -304,6 +307,8 @@
       const stock = 1 + this.skill('stock');
       s.res = emptyRes();
       for (const r in B.startRes) s.res[r] = B.startRes[r] * stock;
+      // Родословная: остров начинается с запасом
+      if (this.skill('ancestry')) { s.res.wood += 300; s.res.stone += 300; s.res.berries += 300; s.res.platinum += 10; }
       s.pop = B.startPop + this.skill('pioneers');
       s.revealed = w.regions.map((r) => r.id === w.startRegion);
       for (const t of w.hallTiles) s.revealed[w.region[t]] = true;
@@ -730,7 +735,7 @@
         if (s.lairT[k] === undefined) s.lairT[k] = B.lairEvery * (0.6 + Math.random() * 0.6);
         s.lairT[k] -= dt;
         if (s.lairT[k] <= 0) {
-          s.lairT[k] = B.lairEvery * (0.7 + Math.random() * 0.6);
+          s.lairT[k] = B.lairEvery * (1 + 0.15 * this.skill('tamer')) * (0.7 + Math.random() * 0.6);
           this.spawnBeast(n.x * G.TILE + 8, n.y * G.TILE + 8, 1);
         }
       }
@@ -971,7 +976,7 @@
     costOfHall() {
       const next = G.HALL[this.s.hallLvl];
       if (!next) return null;
-      const k = 1 - 0.05 * this.skill('carpenter'), out = {};
+      const k = (1 - 0.05 * this.skill('carpenter')) * (1 - 0.05 * this.skill('architect')), out = {};
       for (const r in next.cost) out[r] = discount(next.cost[r], k);
       return out;
     },
@@ -991,6 +996,7 @@
       // опасность у каждого похода своя и заранее неизвестна
       const risk = Math.min(0.8, 0.08 + Math.random() * 0.42 + 0.04 * d) * (1 + this.upPct('torches')) * Math.pow(0.95, this.skill('spelunk'));
       this.s.exp.push({ k, t: dur, dur, risk });
+      this.s.stats.caves = (this.s.stats.caves || 0) + 1;
       this.recalc();
       this.assignPerson({ kind: 'cave', k });
       return { ok: true, on: true };
@@ -1097,7 +1103,7 @@
 
     // ---------- сторожевые башни и звери. Зверь погибает от одного выстрела
     // башня защищает, только если к ней ведёт дорога и в ней стоит житель; дома рядом расширяют радиус
-    guardRadius(b) { return G.BUILDINGS.guard.guard + (b ? b.syn || 0 : 0) * G.BUILDINGS.guard.syn.per; },
+    guardRadius(b) { return G.BUILDINGS.guard.guard + (b ? b.syn || 0 : 0) * G.BUILDINGS.guard.syn.per + this.skill('archers') + this.up('bows'); },
     guards() {
       const out = [];
       for (const [i, b] of this.bldAt) if (b.t === 'guard' && b.on && b.w) out.push(i);
@@ -1120,12 +1126,13 @@
       this.beasts.push({ x, y, hx: x, hy: y, kills: 0, max, t: 0, flip: false, wolf: !!wolf, idle: 0 });
       if (!wolf) G.emit('beast', { x, y });
     },
-    kingSpeed() { return B.kingSpeed * (1 + this.upPct('boots')); },
+    lairChance() { return Math.min(0.95, B.lairWin + 0.05 * this.skill('hunter') + (this.skill('champion') ? 0.3 : 0)); },
+    kingSpeed() { return B.kingSpeed * (1 + this.upPct('boots')) * (1 + 0.1 * this.skill('stride')); },
     // зачистка логова: удача — добыча и логово пустеет, неудача — стая волков
     finishLair() {
       const s = this.s, k = s.lair.k, n = this.w.nodes[k];
       s.lair = null;
-      if (Math.random() < B.lairWin + 0.05 * this.skill('hunter')) {
+      if (Math.random() < this.lairChance()) {
         s.used[k] = true;
         const loot = this.lootFor(k, true);
         for (const r in loot) { const add = Math.round(loot[r] * 0.5); s.res[r] += add; loot[r] += add; }
@@ -1133,8 +1140,9 @@
         G.emit('find', { k, kind: 'lairWin', loot });
       } else {
         s.lairCD[k] = s.stats.time + B.lairRetry;
-        for (let m = 0; m < B.wolves; m++) {
-          const a = (m / B.wolves) * Math.PI * 2;
+        const pack = this.skill('champion') ? Math.ceil(B.wolves / 2) : B.wolves;
+        for (let m = 0; m < pack; m++) {
+          const a = (m / pack) * Math.PI * 2;
           this.spawnBeast(n.x * G.TILE + 8 + Math.cos(a) * 6, n.y * G.TILE + 10 + Math.sin(a) * 4, 1e9, true);
         }
         G.emit('find', { k, kind: 'lairLose' });
@@ -1370,7 +1378,7 @@
       for (const p of this.people) if (p.inside && p.job && p.job.kind === 'pier' && p.job.i === sh.i && p.job.n < sh.crew) n++;
       return n;
     },
-    shipTime(crew) { return 100 + 8 * crew; },
+    shipTime(crew) { return Math.round((100 + 8 * crew) * Math.pow(0.9, this.skill('navigator'))); },
     sendShip(i, crew) {
       const b = this.bldAt.get(i);
       if (!b || b.t !== 'pier') return { ok: false, reason: '' };
@@ -1383,6 +1391,7 @@
       const dur = this.shipTime(crew);
       // корабль ждёт, пока вся команда дойдёт до причала и сядет
       this.s.ships.push({ i, crew, t: dur, dur, fate, board: true, boardT: 0 });
+      this.s.stats.ships = (this.s.stats.ships || 0) + 1;
       for (let n = 0; n < crew; n++) this.assignPerson({ kind: 'pier', i, n });
       this.recalc();
       return { ok: true };
@@ -1455,7 +1464,7 @@
     tradeRate(from, to, i) {
       const base = this.valueOf(from) / this.valueOf(to);
       const sp = i === undefined ? null : this.marketSpec(i);
-      if (sp && (sp === from || sp === to)) return base * (1 + G.BUILDINGS.market.syn.per);
+      if (sp && (sp === from || sp === to)) return base * (1 + G.BUILDINGS.market.syn.per + 0.1 * this.skill('merchant'));
       return base * (1 - this.marketFee());
     },
     markets() {
@@ -1736,8 +1745,14 @@
       if (lvl >= def.max) return 'max';
       if (id === 'start') return 'available';
       if (!this.skill('start')) return 'hidden';
-      for (const n of G.SKILL_NEIGHBORS[id]) if (this.skill(n) > 0) return 'available';
-      return 'locked';
+      // из пары ключевых навыков можно взять только один
+      if (def.excl && this.skill(def.excl) > 0) return 'excluded';
+      let near = false;
+      for (const n of G.SKILL_NEIGHBORS[id]) if (this.skill(n) > 0) near = true;
+      if (!near) return 'locked';
+      // дальние кольца открываются после колонизации нескольких островов
+      if (this.s.prestige.islands < G.SKILL_ISLANDS(id)) return 'gated';
+      return 'available';
     },
 
     // текущий итог навыка в понятных числах
@@ -1778,6 +1793,23 @@
         case 'thrift': return G.L(`житель ест ${(this.foodPerResident() * 60).toFixed(1)} еды в минуту`, `a settler eats ${(this.foodPerResident() * 60).toFixed(1)} food per minute`);
         case 'found': return G.L(`остров начинается с уровня ${G.roman(1 + l)}: ${G.HALL[l].name}`, `the island starts at level ${G.roman(1 + l)}: ${G.HALL[l].name}`);
         case 'pavers': return G.L(`дорога — ${this.costOf('road').stone} камень за клетку`, `road: ${this.costOf('road').stone} stone per tile`);
+        case 'stride': return G.L(`король ходит на ${10 * l}% быстрее`, `the king walks ${10 * l}% faster`);
+        case 'hunter': case 'champion': return G.L(`удача зачистки логова ${Math.round(this.lairChance() * 100)}%`, `lair clearing success ${Math.round(this.lairChance() * 100)}%`);
+        case 'conqueror': return G.L('разведка −30%, король +2 с/с', 'scouting −30%, king +2 s/s');
+        case 'refiner': return G.L(`+${25 * l}% к добыче платины`, `+${25 * l}% to platinum`);
+        case 'abundance': return G.L('добыча +50%', 'gathering +50%');
+        case 'artisans': return G.L('мастерские +50%', 'workshops +50%');
+        case 'toolsmith': return G.L(`мастерские IV уровня и кузница +${15 * l}%`, `forge and level IV workshops +${15 * l}%`);
+        case 'merchant': return G.L(`специализация рынка +${10 * l}%`, `market specialty +${10 * l}%`);
+        case 'feast': return G.L(`кухни и коптильни +${15 * l}%`, `kitchens and smokehouses +${15 * l}%`);
+        case 'navigator': return G.L(`плавание ${this.shipTime(5)} с (5 чел.)`, `voyage ${this.shipTime(5)} s (5 crew)`);
+        case 'archers': return G.L(`радиус башен +${l}`, `tower radius +${l}`);
+        case 'tamer': return G.L(`звери выходят на ${15 * l}% реже`, `beasts come out ${15 * l}% less often`);
+        case 'founder': return G.L('жители −30% к цене, приплывают на 30% быстрее', 'settlers 30% cheaper and 30% faster');
+        case 'metropolis': return G.L('+2 места в доме и усадьбе', '+2 places per house and manor');
+        case 'architect': return G.L(`постройки IV–V и главное здание −${5 * l}%`, `level IV–V buildings and main building −${5 * l}%`);
+        case 'chronicle': return G.L(`+${Math.round(Math.min(0.5, 0.05 * this.s.prestige.islands) * 100)}% престижа`, `+${Math.round(Math.min(0.5, 0.05 * this.s.prestige.islands) * 100)}% prestige`);
+        case 'ancestry': return G.L('+300 дерева, камня, ягод и 10 платины на старте', '+300 wood, stone, berries and 10 platinum at the start');
         default: return '';
       }
     },
@@ -1798,6 +1830,8 @@
     buySkill(id) {
       if (!this.canSpendSkills()) return { ok: false, reason: G.L('Навыки изучаются после колонизации острова — откройте все области', 'Skills are learned after the island is colonized: reveal every area') };
       const st = this.skillState(id);
+      if (st === 'gated') return { ok: false, reason: G.L(`Откроется после ${G.SKILL_ISLANDS(id)} колонизированных островов`, `Unlocks after ${G.SKILL_ISLANDS(id)} colonized islands`) };
+      if (st === 'excluded') return { ok: false, reason: G.L('Из этой пары уже выбран другой навык', 'The other skill of this pair is already chosen') };
       if (st !== 'available') return { ok: false };
       const cost = G.skillCost(id, this.skill(id));
       const p = this.s.prestige;
